@@ -189,7 +189,7 @@ const PAL=['#0b4f8a','#c1121f','#1d7a46','#c98a00','#6b3fa0','#0f8b8d','#d4572a'
 const SPL=[['need','ค่าใช้จ่ายจำเป็น'],['inv','ลงทุน'],['ef','เงินสำรอง'],['me','ใช้ส่วนตัว']];
 const defCats=()=>({inc:[['salary','เงินเดือน'],['bonus','โบนัส'],['ot','OT'],['side','รายได้เสริม'],['div','ดอกเบี้ย/ปันผล']].map(([id,n])=>({id,n})),
 exp:[['rent','ค่าห้อง',1],['util','ค่าน้ำ-ไฟ',1],['net','ค่าเน็ตบ้าน',1],['phone','ค่าโทรศัพท์',1],['food','อาหาร',1],['travel','เดินทาง/น้ำมัน',1],['goods','ของใช้',1],['shop','ช้อปปิ้ง',0],['party','สังสรรค์',0],['health','สุขภาพ',1],['ins','ประกัน',1],['family','ส่งให้ครอบครัว',1],['loan','ผ่อนชำระ',1],['sub','สมาชิกรายเดือน',0],['other','อื่นๆ',0]].map(([id,n,e])=>({id,n,ess:!!e}))});
-const defSettings=()=>({v:1,onboarded:false,salary:0,payday:25,split:{need:50,inv:20,ef:10,me:20},budget:null,catBudgets:{},features:{invest:false,catBudget:false},cats:defCats(),recurring:[],efStart:0,dismissed:{},splitDone:{},skip:{},extra:{},extraDone:{},cc:{start:0,due:0},goals:[],subNo:[],lastMethod:{exp:'cash',inc:'transfer',tr:'transfer'}});
+const defSettings=()=>({v:1,onboarded:false,salary:0,payday:25,split:{need:50,inv:20,ef:10,me:20},budget:null,catBudgets:{},features:{invest:false,catBudget:false},cats:defCats(),recurring:[],efStart:0,dismissed:{},splitDone:{},skip:{},extra:{},extraDone:{},cc:{start:0,due:0},goals:[],subNo:[],dailyStart:null,lastMethod:{exp:'cash',inc:'transfer',tr:'transfer'}});
 function norm(s){const d=defSettings();s=Object.assign(d,s&&typeof s==='object'?s:{});s.split=Object.assign(defSettings().split,s.split||{});s.features=Object.assign({invest:false,catBudget:false},s.features||{});
 if(!s.cats||!Array.isArray(s.cats.exp)||!Array.isArray(s.cats.inc))s.cats=defCats();
 s.cc=Object.assign({start:0,due:0},s.cc||{});if(!Array.isArray(s.goals))s.goals=[];if(!Array.isArray(s.subNo))s.subNo=[];for(const k of['catBudgets','dismissed','splitDone','skip','extra','extraDone'])if(!s[k]||typeof s[k]!=='object'||Array.isArray(s[k]))s[k]={};
@@ -264,10 +264,18 @@ const estAmt=r=>r.var?((lastPaid(r)||{}).amt||+r.amt||0):(+r.amt||0);
 function ccOwed(){let o=+st().cc.start||0;for(const it of Object.values(S.months))for(const x of it){if(x.t==='exp'&&x.m==='card')o+=x.amt;if(x.t==='cc')o-=x.amt}return r2(o)}
 function isPaid(r,ym){return mItems(ym).some(x=>x.rid===r.id)||(st().skip[ym]||[]).includes(r.id)}
 function unpaidSum(ym){return sum(st().recurring.filter(r=>!isPaid(r,ym)),estAmt)}
-function todayInfo(){const ym=curYm(),td=today(),D=dimOf(ym),day=+td.slice(8),daysLeft=D-day+1;
-const ex=mItems(ym).filter(x=>x.t==='exp');let before=0,tod=0;for(const x of ex){if(x.d===td)tod+=x.amt;else before+=x.amt}
-const budget=budgetOf(),unpaid=unpaidSum(ym),rem=budget-before-unpaid,perDay=rem/daysLeft,left=perDay-tod,spent=before+tod;
-return{budget,unpaid,rem,perDay,left,spent,tod,daysLeft,pct:budget?spent/budget:0}}
+/* Daily allowance: (monthly budget − fixed monthly bills) ÷ every day of the month. Bills (recurring) and spends paid from the leftover pot don't count against the day. */
+const flexItem=x=>x.t==='exp'&&!x.rid&&!x.pot;
+function flexInfo(ym){ym=ym||curYm();const D=dimOf(ym),budget=budgetOf(ym),fixed=r2(sum(st().recurring,estAmt)),flex=Math.max(0,r2(budget-fixed));return{D,budget,fixed,flex,per:Math.floor(flex/D)}}
+function dailyFlex(ym){const dv=Array(dimOf(ym)).fill(0);for(const x of mItems(ym))if(flexItem(x))dv[+x.d.slice(8)-1]+=x.amt;return dv}
+function potInfo(){const s=st(),td=today();const start=s.dailyStart||td;let saved=0,over=0,days=0;const recent=[];const cache={};
+for(let d=new Date(+start.slice(0,4),+start.slice(5,7)-1,+start.slice(8));;d.setDate(d.getDate()+1)){const k=ymd(d);if(k>=td)break;const ym=k.slice(0,7);
+if(!cache[ym])cache[ym]={f:flexInfo(ym),dv:dailyFlex(ym)};const{f,dv}=cache[ym];if(!f.per)continue;const sp=dv[+k.slice(8)-1],v=f.per-sp;days++;if(v>=0)saved+=v;else over+=-v;recent.push({d:k,per:f.per,sp,v})}
+let used=0;for(const it of Object.values(S.months))for(const x of it)if(x.pot&&x.d>=start)used+=x.amt;
+return{start,days,saved:r2(saved),over:r2(over),used:r2(used),bal:r2(saved-over-used),recent:recent.slice(-7).reverse()}}
+function todayInfo(){const ym=curYm(),td=today(),D=dimOf(ym),day=+td.slice(8),daysLeft=D-day+1;const f=flexInfo(ym);
+let tod=0,spent=0;for(const x of mItems(ym)){if(x.t!=='exp')continue;spent+=x.amt;if(x.d===td&&flexItem(x))tod+=x.amt}
+const budget=f.budget,perDay=f.per,left=perDay-tod;return{budget,fixed:f.fixed,flex:f.flex,D,perDay,left,spent,tod,daysLeft,unpaid:unpaidSum(ym),rem:perDay*daysLeft,pct:budget?spent/budget:0}}
 const tone=p=>p>=.9?'red':p>=.7?'amber':'';
 function recentItems(days){const out=[];const cut=Date.now()-days*864e5;for(let k=0;k<Math.ceil(days/28)+1;k++)for(const x of mItems(addM(curYm(),-k)))if((x.ts||0)>=cut)out.push(x);return out}
 function suggest(t,a){const cats=catList(t).filter(c=>!c.hide);const sc={};cats.forEach(c=>sc[c.id]=0);const now=Date.now(),hr=nowBkk().getHours();
@@ -280,7 +288,7 @@ if(t==='tr'){P('ef',.1)}}
 return cats.map((c,i)=>({...c,s:sc[c.id],i})).sort((p,q)=>q.s-p.s||p.i-q.i)}
 function quickPicks(){const m=new Map();for(const x of recentItems(60)){if(x.t!=='exp'||x.rid)continue;const k=x.cat+'|'+x.amt;m.set(k,(m.get(k)||0)+1)}
 return[...m.entries()].filter(e=>e[1]>=2).sort((a,b)=>b[1]-a[1]).slice(0,4).map(([k])=>{const[cat,amt]=k.split('|');return{cat,amt:+amt}}).filter(q=>st().cats.exp.some(c=>c.id===q.cat&&!c.hide))}
-function addTx(p){const x={id:uid8(),t:p.t,amt:r2(p.amt),cat:p.cat,d:p.d||today(),m:p.m||'cash',note:p.note||'',ts:Date.now()};for(const k of['rid','w','src'])if(p[k])x[k]=p[k];putTx(x);return x}
+function addTx(p){const x={id:uid8(),t:p.t,amt:r2(p.amt),cat:p.cat,d:p.d||today(),m:p.m||'cash',note:p.note||'',ts:Date.now()};for(const k of['rid','w','src','pot'])if(p[k])x[k]=p[k];putTx(x);return x}
 function undoable(x,msg){toast(msg,()=>{delTx(x);render()})}
 function payRec(r){const x=addTx({t:'exp',cat:r.cat,amt:r.amt,m:r.m,note:r.n,rid:r.id});undoable(x,`บันทึก ${r.n} ${baht(r.amt)} แล้ว`);render()}
 function skipRec(r){const ym=curYm();(st().skip[ym]=st().skip[ym]||[]).push(r.id);saveSet();render()}
@@ -318,10 +326,10 @@ openOv(`<div class="row"><div class="seg grow" role="group" aria-label="ปร�
 ${F.edit?'':`<div class="qrow"><input type="text" id="qt" placeholder="พิมพ์ เช่น ข้าวมันไก่ 50" enterkeyhint="done" autocomplete="off" maxlength="120" aria-label="พิมพ์รายการเป็นประโยค" value="${esc(F.q||'')}">${slipOK?`<button class="btn s" data-a="${A(()=>$('#sf').click(),'o')}"><svg class="ic" viewBox="0 0 24 24" style="width:20px;height:20px"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 12h8"/></svg>สแกนสลิป</button>`:''}</div>`}
 <div class="amt" id="amt" aria-live="polite"></div><div class="hint" id="hint"></div><div id="chips"></div>
 <div class="pills"><button class="pill" data-a="${A(()=>{F.more=!F.more;drawSheet()},'o')}" id="pl"></button></div>
-${F.more?`<div class="more"><div class="grid2"><label class="f">วันที่<input type="date" id="fd" value="${esc(F.d)}"></label><label class="f">วิธีจ่าย<select id="fm">${Object.entries(METH).map(([k,v])=>`<option value="${k}"${F.m===k?' selected':''}>${v}</option>`).join('')}</select></label></div><label class="f">บันทึกช่วยจำ<input type="text" id="fn" maxlength="120" value="${esc(F.note)}" placeholder="เช่น ข้าวมันไก่"></label></div>`:''}
+${F.more?`<div class="more"><div class="grid2"><label class="f">วันที่<input type="date" id="fd" value="${esc(F.d)}"></label><label class="f">วิธีจ่าย<select id="fm">${Object.entries(METH).map(([k,v])=>`<option value="${k}"${F.m===k?' selected':''}>${v}</option>`).join('')}</select></label></div><label class="f">บันทึกช่วยจำ<input type="text" id="fn" maxlength="120" value="${esc(F.note)}" placeholder="เช่น ข้าวมันไก่"></label>${F.t==='exp'&&!F.rid?`<label class="row small" style="color:var(--ink)"><input type="checkbox" id="fp"${F.pot?' checked':''} style="width:20px;height:20px">จ่ายจากกระปุกเงินเหลือรายวัน (ไม่หักงบวันนี้)</label>`:''}</div>`:''}
 <div class="keys">${['1','2','3','4','5','6','7','8','9','.','0','⌫'].map(k=>`<button data-a="${A(()=>key(k),'o')}" aria-label="${k==='⌫'?'ลบตัวเลข':k}">${k}</button>`).join('')}</div>
 ${F.edit?`<div class="row" style="margin-top:12px"><button class="btn d grow" data-a="${A(()=>{if(!F.del){F.del=true;drawSheet();return}const x=findTx(F.id);if(x){delTx(x);closeOv();toast('ลบรายการแล้ว',()=>{putTx(x);render()});render()}},'o')}">${F.del?'แตะอีกครั้งเพื่อลบ':'ลบรายการ'}</button><button class="btn p grow" data-a="${A(()=>saveTx(F.cat),'o')}">บันทึกการแก้ไข</button></div>`:''}`,'บันทึกรายการ');
-const fd=$('#fd'),fm=$('#fm'),fn=$('#fn');if(fd)fd.onchange=()=>{F.d=fd.value||today();pills()};if(fm)fm.onchange=()=>{F.m=fm.value;pills()};if(fn)fn.oninput=()=>{F.note=fn.value};
+const fd=$('#fd'),fm=$('#fm'),fn=$('#fn');if(fd)fd.onchange=()=>{F.d=fd.value||today();pills()};if(fm)fm.onchange=()=>{F.m=fm.value;pills()};if(fn)fn.oninput=()=>{F.note=fn.value};const fp=$('#fp');if(fp)fp.onchange=()=>{F.pot=fp.checked;pills()};
 const qt=$('#qt');if(qt){qt.oninput=()=>quickText(qt.value);qt.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const a=parseFloat(F.amt)||0;const sg=suggest(F.t,a);saveTx(F.cat||F.guess||(sg[0]&&sg[0].id))}}}
 updSheet()}
 /* sentence entry: "ข้าวมันไก่ 50", "grab 120", "เงินเดือน 30,000" */
@@ -361,7 +369,7 @@ const dup=mItems(F.d.slice(0,7)).some(x=>x.d===F.d&&x.amt===amt);F.slip=`อ่�
 catch(e){const c=e&&e.code;if(c==='cancelled')return;if(['not_granted','sampling_disabled','images_unavailable','not_declared','capability_disabled','capability_removed'].includes(c)){slipOK=false;const b=document.querySelector('#ov .qrow .btn');if(b)b.remove()}
 const el=$('#hint');if(el)el.textContent=c==='not_granted'?'ยังไม่ได้อนุญาตให้อ่านสลิป บันทึกเองได้ตามปกติ':c==='rate_limited'?'อ่านสลิปถี่เกินไป รอสักครู่แล้วลองใหม่':c==='image_rejected'?'ใช้ไฟล์รูปนี้ไม่ได้ ลองรูปอื่น':c==='session_expired'?'ต้องล็อกอิน Claude ใหม่ก่อน':'อ่านสลิปไม่สำเร็จ ลองใหม่อีกครั้ง'}}
 function findTx(id){for(const it of Object.values(S.months)){const x=it.find(y=>y.id===id);if(x)return x}return null}
-function pills(){const p=$('#pl');if(p)p.textContent=`${dL(F.d)} · ${METH[F.m]}${F.note?' · '+F.note:''} · ${F.more?'ซ่อน':'แก้ไข'}`}
+function pills(){const p=$('#pl');if(p)p.textContent=`${dL(F.d)} · ${METH[F.m]}${F.pot&&F.t==='exp'?' · จากกระปุก':''}${F.note?' · '+F.note:''} · ${F.more?'ซ่อน':'แก้ไข'}`}
 function key(k){let a=F.amt;if(k==='⌫')a=a.slice(0,-1);else if(k==='.'){if(!a.includes('.'))a=(a||'0')+'.'}else{if(a.includes('.')&&a.split('.')[1].length>=2)return;if(a.replace('.','').length>=9)return;a=a==='0'?k:a+k}F.amt=a;updSheet()}
 function updSheet(){const el=$('#amt');if(!el)return;const a=parseFloat(F.amt)||0;el.textContent=F.amt?'฿'+(F.amt.includes('.')?Number(F.amt.split('.')[0]).toLocaleString('en-US')+'.'+F.amt.split('.')[1]:Number(F.amt).toLocaleString('en-US')):'฿0';el.classList.toggle('ph',!F.amt);
 const sg=suggest(F.t,a);let list=sg;const pf=F.cat||F.guess;if(pf){const i=list.findIndex(c=>c.id===pf);if(i>0)list=[list[i],...list.slice(0,i),...list.slice(i+1)]}
@@ -374,9 +382,9 @@ function nudge(){const el=$('#amt');if(el){el.classList.remove('shake');void el.
 function saveTx(cat){const amt=r2(parseFloat(F.amt));if(!(amt>0))return nudge();if(!cat){$('#hint').textContent='เลือกหมวดก่อน';return}
 const s=st(),d=F.d||today(),ym=d.slice(0,7);
 if(F.edit){const x={id:F.id,t:F.t,amt,cat,d,m:F.m,note:(F.note||'').trim(),ts:F.ts||Date.now()};if(F.rid)x.rid=F.rid;
-if(F.w)x.w=F.w;if(F.src)x.src=F.src;putTx(x);
+if(F.w)x.w=F.w;if(F.src)x.src=F.src;if(F.pot&&F.t==='exp')x.pot=true;putTx(x);
 closeOv();toast('แก้ไขรายการแล้ว');render();return}
-const t=F.t,x=addTx({t,amt,cat,d,m:F.m,note:(F.note||'').trim(),rid:F.rid,w:F.w,src:F.src});if(s.lastMethod[t]!==F.m){s.lastMethod[t]=F.m;saveSet()}
+const t=F.t,x=addTx({t,amt,cat,d,m:F.m,note:(F.note||'').trim(),rid:F.rid,w:F.w,src:F.src,pot:F.t==='exp'&&F.pot});if(s.lastMethod[t]!==F.m){s.lastMethod[t]=F.m;saveSet()}
 closeOv();undoable(x,`บันทึก ${catName(t,cat)} ${baht(amt)} แล้ว`);render();if(t==='inc'&&cat==='salary'&&ym===curYm())openSplit(amt);else if(t==='inc'&&['bonus','ot','side'].includes(cat)&&ym===curYm())openSplit(amt,x.id)}
 document.addEventListener('keydown',e=>{if(ov.hidden)return;if(e.key==='Escape'){closeOv();return}if(!F||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
 if(/^[0-9.]$/.test(e.key)){key(e.key);e.preventDefault()}else if(e.key==='Backspace'){key('⌫');e.preventDefault()}else if(e.key==='Enter'&&!F.edit){const a=parseFloat(F.amt)||0;const sg=suggest(F.t,a);saveTx(F.cat||(sg[0]&&sg[0].id));e.preventDefault()}});
@@ -398,7 +406,7 @@ window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(['re
 {const h=location.hash.slice(1);if(['record','summary','savings','setup','list'].includes(h))tab=h}
 function softRender(){const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){pendingRender=true;return}if(!ov.hidden&&F){pendingRender=true;render();return}render()}
 $('#main').addEventListener('focusout',()=>{if(pendingRender)setTimeout(()=>{const a=document.activeElement;if(!(a&&$('#main').contains(a)&&/INPUT|SELECT/.test(a.tagName)))render()},0)});
-function render(){pendingRender=false;clearScope('m');ROs.forEach(r=>r.disconnect());ROs=[];const m=$('#main'),nav=$('#tabs');m.className='';
+function render(){pendingRender=false;if(S.settings&&S.settings.onboarded&&!S.settings.dailyStart&&(ready||mode==='local')){S.settings.dailyStart=today();saveSet()}clearScope('m');ROs.forEach(r=>r.disconnect());ROs=[];const m=$('#main'),nav=$('#tabs');m.className='';
 if(!S.settings||!S.settings.onboarded){nav.hidden=true;if(!S.settings&&!ready&&!timedOut&&mode!=='local'){m.innerHTML='<div class="empty">กำลังโหลดข้อมูลของคุณ…</div>';return}m.innerHTML=vOnboard();bindOb();return}
 nav.hidden=false;nav.querySelectorAll('button').forEach(b=>b.toggleAttribute('aria-current',false));const cur=nav.querySelector(`[data-tab="${tab==='list'?'record':tab}"]`);if(cur)cur.setAttribute('aria-current','page');
 if(tab==='summary'){m.className='wide';m.innerHTML=vSum();drawCharts()}else if(tab==='savings'){m.innerHTML=vSave()}else if(tab==='setup'){m.innerHTML=vSet();loadX().catch(()=>{})}else if(tab==='list'){m.innerHTML=vList();drawList()}else m.innerHTML=vHome()}
@@ -407,7 +415,8 @@ if(tab==='summary'){m.className='wide';m.innerHTML=vSum();drawCharts()}else if(t
 function vHome(){const t=todayInfo(),s=st();let h=`<div class="clock" id="clock">${esc(clockText())}</div>`;
 if(!t.budget)h+=`<section class="hero"><div class="k">ยังไม่ได้ตั้งงบเดือนนี้</div><p class="sub">ใส่เงินเดือนหรืองบรายเดือนในหน้าตั้งค่า แล้วแอปจะบอกว่าวันนี้ใช้ได้อีกกี่บาท</p><button class="link" data-tab="setup">ไปตั้งงบ</button></section>`;
 else{const neg=t.left<0;h+=`<section class="hero"><div class="k">${neg?'วันนี้ใช้เกินไปแล้ว':'วันนี้ใช้ได้อีก'}</div><div class="big${neg?' neg':''}">${baht(neg?Math.ceil(-t.left):Math.floor(t.left))}</div>
-<p class="sub">งบเหลือ ${baht(Math.max(t.rem,0))} ÷ ${t.daysLeft} วันที่เหลือ = ${baht(Math.max(t.perDay,0))}/วัน${t.tod?` · วันนี้ใช้ไป ${baht(t.tod)}`:''}${t.unpaid?` · กันไว้จ่ายรายการประจำ ${baht(t.unpaid)}`:''}</p>
+<p class="sub">งบวันละ ${baht(t.perDay)} = (งบเดือน ${baht(t.budget)} − ค่าใช้จ่ายประจำ ${baht(t.fixed)}) ÷ ${t.D} วัน${t.tod?` · วันนี้ใช้ไป ${baht(t.tod)}`:''}</p>
+${(()=>{const pi=potInfo();return`<button class="link" data-a="${A(openPot)}">กระปุกเงินเหลือรายวัน <b class="num ${pi.bal<0?'up':''}">${baht(pi.bal)}</b> ›</button>`})()}
 <div style="max-width:420px;margin:14px auto 0"><div class="meter ${tone(t.pct)}" role="img" aria-label="ใช้งบไป ${Math.round(t.pct*100)}%"><i style="width:${Math.min(100,t.pct*100)}%"></i></div><div class="mline"><span>ใช้ไป ${baht(t.spent)} (${Math.round(t.pct*100)}%)</span><span>งบ ${ymL(curYm(),1)} ${baht(t.budget)}</span></div></div></section>`}
 h+=`<button class="fab" data-a="${A(()=>openAdd())}"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>บันทึกรายการ</button>`;
 const td=mItems(curYm()).filter(x=>x.d===today());
@@ -415,6 +424,15 @@ h+=`<div class="today small mute">${td.length?`วันนี้บันทึ
 h+=alerts().map(a=>`<div class="alert ${a.tone}" role="status"><div><b>${esc(a.title)}</b>${a.text?`<div class="small mute">${esc(a.text)}</div>`:''}</div><div class="row">${a.acts.map(([l,f,p])=>`<button class="btn s${p?' p':''}" data-a="${A(f)}">${esc(l)}</button>`).join('')}</div></div>`).join('');
 if(mode==='local'&&!false)h+=`<p class="small mute" style="text-align:center">ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ดูวิธีซิงก์ได้ในตั้งค่า</p>`;
 return h}
+function openPot(){const s=st(),pi=potInfo(),f=flexInfo();
+openOv(`<h2>กระปุกเงินเหลือรายวัน</h2><p class="small mute">วันไหนใช้ไม่ถึงงบวันละ ${baht(f.per)} ส่วนที่เหลือจะเข้ากระปุกนี้ตอนจบวัน วันที่ใช้เกินจะหักจากกระปุก นับตั้งแต่ ${dL(pi.start)}</p>
+<div class="num" style="font-size:44px;font-weight:600;text-align:center;margin:8px 0;${pi.bal<0?'color:var(--red)':''}">${baht(pi.bal)}</div>
+<div class="res"><div><span>เก็บจากวันที่ใช้ไม่หมด (${pi.days} วัน)</span><b class="num down">+${baht(pi.saved)}</b></div><div><span>หักวันที่ใช้เกิน</span><b class="num up">−${baht(pi.over)}</b></div>${pi.used?`<div><span>ย้ายออก/ใช้จากกระปุก</span><b class="num">−${baht(pi.used)}</b></div>`:''}</div>
+${pi.recent.length?`<p class="small mute" style="margin:6px 0">7 วันล่าสุด</p>${pi.recent.map(r=>`<div class="set"><span class="grow">${dL(r.d)} <span class="small mute">ใช้ ${baht(r.sp)}</span></span><span class="num ${r.v>=0?'down':'up'}">${r.v>=0?'+':'−'}${baht(Math.abs(r.v))}</span></div>`).join('')}`:'<p class="small mute">ยังไม่มีวันที่จบไปแล้ว ยอดวันนี้จะเข้ากระปุกพรุ่งนี้</p>'}
+${pi.bal>0?`<p class="small mute" style="margin:12px 0 6px">เอาเงินในกระปุกไปทำอะไร</p><div class="row"><button class="btn p" data-a="${A(()=>potMove('ef'),'o')}">ย้ายเข้าเงินสำรอง</button>${s.goals.filter(g=>!g.done).map(g=>`<button class="btn" data-a="${A(()=>potMove('g-'+g.id),'o')}">ย้ายเข้า ${esc(g.n)}</button>`).join('')}<button class="btn" data-a="${A(()=>potMove('inv'),'o')}">ย้ายไปลงทุน</button><button class="btn" data-a="${A(()=>{closeOv();openAdd({t:'exp',pot:true,more:true})},'o')}">ใช้ซื้อของ</button></div>`:''}
+<div class="row" style="margin-top:12px"><button class="btn grow" data-a="${A(closeOv,'o')}">ปิด</button></div>`,'กระปุกเงินเหลือรายวัน')}
+function potMove(cat){const pi=potInfo();openOv(`<h2>ย้ายเงินจากกระปุก</h2><p class="small mute">ไปที่ ${esc(catName('tr',cat))} · มีอยู่ ${baht(pi.bal)}</p><input type="number" inputmode="decimal" id="pm-a" value="${Math.floor(pi.bal)}" autofocus>
+<div class="row" style="margin-top:12px"><button class="btn grow" data-a="${A(openPot,'o')}">ย้อนกลับ</button><button class="btn p grow" data-a="${A(()=>{const a=r2($('#pm-a').value);if(!(a>0)||a>pi.bal+0.001){$('#pm-a').focus();toast(`ย้ายได้ไม่เกิน ${baht(pi.bal)}`);return}addTx({t:'tr',cat,amt:a,m:'transfer',note:'จากกระปุกเงินเหลือรายวัน',pot:true});closeOv();toast(`ย้าย ${baht(a)} เข้า ${catName('tr',cat)} แล้ว`);render()},'o')}">ย้าย</button></div>`,'ย้ายเงินจากกระปุก')}
 const TDAY=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
 function clockText(){const n=nowBkk(),ym=curYm(),D=dimOf(ym),day=n.getDate();return`วัน${TDAY[n.getDay()]}ที่ ${day} ${TM[n.getMonth()]} ${n.getFullYear()+543} · ${pad(n.getHours())}:${pad(n.getMinutes())} น. · เดือนนี้มี ${D} วัน เหลืออีก ${D-day+1} วัน (รวมวันนี้)`}
 let lastDay=today();setInterval(()=>{const c=$('#clock');if(c)c.textContent=clockText();const d=today();if(d!==lastDay){lastDay=d;if(sumYm===addM(d.slice(0,7),-1))sumYm=d.slice(0,7);softRender()}},20000);
@@ -441,12 +459,13 @@ const p=$('#wi-p'),n=$('#wi-n');const go2=()=>wiCalc(+p.value||0,n.value.trim())
 function wiCalc(price,name){const box=$('#wi-r');if(!box)return;if(!(price>0)){box.innerHTML='';clearScope('w');return}const s=st(),t=todayInfo();clearScope('w');
 const hourly=s.salary>0?s.salary/22/8:0,meMonth=s.salary*s.split.me/100;let cls,head,lines=[];
 if(!t.budget){cls='warn';head='ยังไม่ได้ตั้งงบ';lines.push('ใส่เงินเดือนในตั้งค่าก่อน แอปจะคำนวณให้ได้')}
-else{const remAfter=t.rem-t.tod-price,restDays=t.daysLeft-1,perBefore=Math.max(0,(t.rem-t.tod)/Math.max(1,restDays)),perAfter=restDays>0?remAfter/restDays:remAfter;
-if(remAfter<0){cls='bad';head='เกินงบเดือนนี้';lines.push(`ถ้าซื้อตอนนี้ งบเดือนนี้จะติดลบ ${baht(-remAfter)}`);
+else{const pot=Math.max(0,potInfo().bal),tl=Math.max(0,t.left),restDays=t.daysLeft-1,monthLeft=tl+t.perDay*restDays+pot;
+if(price<=tl){cls='ok';head='ซื้อได้สบาย';lines.push(`ยังอยู่ในงบวันนี้ เหลืออีก ${baht(tl-price)}`)}
+else if(price<=tl+pot){cls='ok';head='ซื้อได้ ใช้เงินจากกระปุก';lines.push(`ใช้งบวันนี้ ${baht(tl)} + กระปุกเงินเหลือรายวัน ${baht(price-tl)}`,`กระปุกจะเหลือ ${baht(pot-(price-tl))}`)}
+else if(price<=monthLeft&&restDays>0){const cut=(price-tl-pot)/restDays;cls='warn';head='ซื้อได้ แต่ต้องประหยัดขึ้น';lines.push(`ใช้งบวันนี้และกระปุกจนหมด แล้ววันที่เหลือ ${restDays} วันต้องใช้วันละ ${baht(Math.max(0,t.perDay-cut))} จากปกติ ${baht(t.perDay)}`)}
+else{cls='bad';head='เกินงบเดือนนี้';lines.push(`งบที่เหลือทั้งเดือนรวมกระปุกมี ${baht(monthLeft)} ยังขาด ${baht(price-monthLeft)}`);
 if(meMonth>0){const mths=Math.ceil(price/meMonth);lines.push(`ถ้ากันจากเงินใช้ส่วนตัว (${baht(meMonth)}/เดือน) ต้องเก็บประมาณ ${mths} เดือน ซื้อได้ราว${ymL(addM(curYm(),mths))}`)}}
-else if(restDays>0&&perAfter<perBefore*.8){cls='warn';head='ซื้อได้ แต่ต้องประหยัดขึ้น';lines.push(`วันที่เหลือ ${restDays} วันจะใช้ได้วันละ ${baht(perAfter)} จากเดิม ${baht(perBefore)}`)}
-else if(t.left-price<0){cls='warn';head='ซื้อได้ แต่งบวันนี้จะเกิน';lines.push(`วันนี้จะเกินงบรายวัน ${baht(price-Math.max(0,t.left))} แต่ทั้งเดือนยังไหว`,restDays>0?`วันที่เหลือจะใช้ได้วันละ ${baht(perAfter)} จากเดิม ${baht(perBefore)}`:'')}
-else{cls='ok';head='ซื้อได้สบาย';lines.push(restDays>0?`วันที่เหลือยังใช้ได้วันละ ${baht(perAfter)} จากเดิม ${baht(perBefore)}`:`งบวันนี้ยังเหลือ ${baht(remAfter)}`)}}
+}
 if(hourly>0)lines.push(`เท่ากับทำงานประมาณ ${price/hourly<1?Math.max(1,Math.round(price/hourly*60))+' นาที':(price/hourly).toFixed(price/hourly<10?1:0)+' ชั่วโมง'}`);
 if(s.salary>0)lines.push(`คิดเป็น ${Math.round(price/s.salary*100)||'<1'}% ของเงินเดือน`);
 box.innerHTML=`<div class="verdict ${cls}"><b>${head}</b>${lines.filter(Boolean).map(l=>`<span>${esc(l)}</span>`).join('')}</div><div class="row"><button class="btn grow" data-a="${A(closeOv,'o')}">ยังไม่ซื้อ</button><button class="btn p grow" data-a="${A(()=>{closeOv();openAdd({t:'exp',amt:String(r2(price)),note:name,guess:(guessCat(name,'exp')||{}).cat||null})},'o')}">ซื้อแล้ว บันทึกเลย</button></div>`}
@@ -498,14 +517,14 @@ let h=SMP?vAsk():'';h+=`<div class="mnav"><button aria-label="เดือนก
 <div class="stats"><div class="stat"><div class="l">รายรับ</div><div class="v">${baht(T.inc)}</div></div><div class="stat"><div class="l">รายจ่าย</div><div class="v">${baht(T.exp)}</div>${(()=>{const cur=ym===curYm(),dd=+today().slice(8),pe=cur?sum(mItems(pm).filter(x=>x.t==='exp'&&+x.d.slice(8)<=dd),x=>x.amt):P.exp;return pe?`<div class="small ${T.exp>pe?'up':'down'}">${pct((T.exp-pe)/pe)} ${cur?`เทียบ 1–${dd} ${TMS[+pm.slice(5)-1]}`:'จากเดือนก่อน'}</div>`:''})()}</div><div class="stat"><div class="l">โอนออม/ลงทุน</div><div class="v">${baht(T.tr)}</div></div><div class="stat"><div class="l">อัตราการออม</div><div class="v">${rate==null?'–':Math.round(rate*100)+'%'}</div></div></div>`;
 if(bud){const p=T.exp/bud;h+=`<div class="card"><div class="mline" style="color:var(--ink)"><b>งบเดือนนี้</b><span class="num">${baht(T.exp)} / ${baht(bud)}</span></div><div class="meter ${tone(p)}"><i style="width:${Math.min(100,p*100)}%"></i></div><div class="small mute">${p<=1?`เหลือ ${baht(bud-T.exp)}`:`เกินงบ ${baht(T.exp-bud)}`} · สีเขียวต่ำกว่า 70% · เหลือง 70–90% · แดงเกิน 90%</div>
 ${s.features.catBudget?catBars(ym):''}</div>`}
-const D=dimOf(ym),dv=Array(D).fill(0);for(const x of mItems(ym))if(x.t==='exp')dv[+x.d.slice(8)-1]+=x.amt;
-charts.push(['daily',sv=>drawDaily(sv,dv,bud?bud/D:0,ym===curYm()?+today().slice(8)-1:-1)]);
-h+=`<div class="card"><h2>รายจ่ายรายวัน</h2><p class="small mute">${bud?`เส้นประคืองบต่อวัน ${baht(bud/D)} · แท่งแดงคือวันที่ใช้เกิน`:'ตั้งงบเพื่อดูเส้นงบต่อวัน'}</p><div class="fig" id="ch-daily"><svg></svg></div></div>`;
+const D=dimOf(ym),dv=dailyFlex(ym),fi=flexInfo(ym);
+charts.push(['daily',sv=>drawDaily(sv,dv,fi.per,ym===curYm()?+today().slice(8)-1:-1)]);
+h+=`<div class="card"><h2>รายจ่ายรายวัน</h2><p class="small mute">${fi.per?`ไม่รวมค่าใช้จ่ายประจำ · เส้นประคืองบวันละ ${baht(fi.per)} · แท่งแดงคือวันที่ใช้เกิน`:'ตั้งงบเพื่อดูเส้นงบต่อวัน'}</p><div class="fig" id="ch-daily"><svg></svg></div></div>`;
 const tot=T.exp;const parts=bc.map(([c,v])=>({n:catName('exp',c),v,c:catColor(c)}));
 h+=`<div class="two"><div class="card"><h2>แยกตามหมวด</h2>${tot?`<div class="donut" style="margin-top:12px">${donut(parts,tot)}<div class="leg">${parts.map(p=>`<div><i style="background:${p.c}"></i><span>${esc(p.n)}</span><span class="num">${baht(p.v)}</span><span class="small mute" style="width:3em;text-align:right">${Math.round(p.v/tot*100)}%</span></div>`).join('')}</div></div>`:'<div class="empty">ยังไม่มีรายจ่าย</div>'}</div>`;
 const top3=bc.slice(0,3),pb=Object.fromEntries(byCat(pm));
 const dE=ym===curYm()?+today().slice(8):ym<curYm()?D:0,avgD=dE?T.exp/dE:0,mxI=dv.indexOf(Math.max(...dv));
-h+=`<div class="card"><h2>${ym===curYm()?'สรุปเดือนนี้ (ถึงวันนี้)':'สรุปท้ายเดือน'}</h2><div class="res" style="margin:10px 0"><div><span>${TM[+ym.slice(5)-1]} มี</span><b>${D} วัน${ym===curYm()?` · ผ่านไป ${dE} วัน`:''}</b></div><div><span>ใช้เฉลี่ยวันละ</span><b class="num">${baht(avgD)}</b></div>${T.exp?`<div><span>วันที่ใช้มากสุด</span><b class="num">${mxI+1} ${TMS[+ym.slice(5)-1]} · ${baht(dv[mxI])}</b></div>`:''}${T.inc?`<div><span>เหลือเก็บ</span><b class="num ${T.inc-T.exp>=0?'down':'up'}">${baht(T.inc-T.exp)}</b></div>`:''}</div>${top3.length?`<p class="small mute">ใช้มากสุด 3 หมวด เทียบกับ${TM[+pm.slice(5)-1]}</p>${top3.map(([c,v],i)=>{const pv=pb[c]||0;return`<div class="set"><span class="grow">${i+1}. ${esc(catName('exp',c))}</span><span class="num">${baht(v)}</span><span class="small ${pv?v>pv?'up':'down':'mute'}" style="width:5.5em;text-align:right">${pv?pct((v-pv)/pv):'ใหม่'}</span></div>`}).join('')}
+h+=`<div class="card"><h2>${ym===curYm()?'สรุปเดือนนี้ (ถึงวันนี้)':'สรุปท้ายเดือน'}</h2><div class="res" style="margin:10px 0"><div><span>${TM[+ym.slice(5)-1]} มี</span><b>${D} วัน${ym===curYm()?` · ผ่านไป ${dE} วัน`:''}</b></div><div><span>ใช้เฉลี่ยวันละ</span><b class="num">${baht(avgD)}</b></div>${T.exp?`<div><span>วันที่ใช้มากสุด (ไม่รวมค่าประจำ)</span><b class="num">${mxI+1} ${TMS[+ym.slice(5)-1]} · ${baht(dv[mxI])}</b></div>`:''}${T.inc?`<div><span>เหลือเก็บ</span><b class="num ${T.inc-T.exp>=0?'down':'up'}">${baht(T.inc-T.exp)}</b></div>`:''}</div>${top3.length?`<p class="small mute">ใช้มากสุด 3 หมวด เทียบกับ${TM[+pm.slice(5)-1]}</p>${top3.map(([c,v],i)=>{const pv=pb[c]||0;return`<div class="set"><span class="grow">${i+1}. ${esc(catName('exp',c))}</span><span class="num">${baht(v)}</span><span class="small ${pv?v>pv?'up':'down':'mute'}" style="width:5.5em;text-align:right">${pv?pct((v-pv)/pv):'ใหม่'}</span></div>`}).join('')}
 <p style="margin-bottom:0">${P.exp?`รายจ่ายรวม${T.exp>P.exp?'เพิ่มขึ้น':'ลดลง'} <b class="${T.exp>P.exp?'up':'down'}">${Math.abs(Math.round((T.exp-P.exp)/P.exp*100))}%</b> จากเดือนก่อน (${baht(P.exp)} → ${baht(T.exp)})`:'ยังไม่มีข้อมูลเดือนก่อนให้เทียบ'}</p>`:'<div class="empty">ยังไม่มีรายจ่าย</div>'}</div></div>`;
 const yr=[];for(let k=11;k>=0;k--){const m=addM(ym,-k),t=monthTot(m);yr.push({m,inc:t.inc,exp:t.exp,rate:t.inc>0?(t.inc-t.exp)/t.inc:null})}
 charts.push(['year',sv=>drawYear(sv,yr)]);charts.push(['rate',sv=>drawRate(sv,yr)]);
@@ -705,7 +724,7 @@ if(OB.step===2)return`<div class="ob">${dots}<div class="q" style="margin-top:28
 <button class="fab" id="ob-n">ถัดไป</button><div style="text-align:center"><button class="link" id="ob-b">ย้อนกลับ</button></div></div>`;
 const s=+OB.salary||0,sp=defSettings().split,bud=r2(s*(sp.need+sp.me)/100),D=dimOf(curYm());
 return`<div class="ob">${dots}<div class="q" style="margin-top:28px">ตั้งให้เรียบร้อยแล้ว</div><div class="res">
-<div><span>งบใช้จ่ายต่อเดือน</span><b class="num">${baht(bud)}</b></div><div><span>ใช้ได้เฉลี่ยวันละ</span><b class="num">${baht(Math.max(0,(bud-(+OB.rent||0))/D))}</b></div>
+<div><span>งบใช้จ่ายต่อเดือน</span><b class="num">${baht(bud)}</b></div><div><span>งบใช้จ่ายวันละ (หักค่าห้องแล้ว ÷ ${D} วัน)</span><b class="num">${baht(Math.max(0,(bud-(+OB.rent||0))/D))}</b></div>
 <div><span>เป้าเงินสำรอง 6 เดือน</span><b class="num">${baht(s*sp.need/100*6)}</b></div><div><span>แบ่งไปลงทุน ${sp.inv}%</span><b class="num">${baht(s*sp.inv/100)}</b></div><div><span>แบ่งเข้าเงินสำรอง ${sp.ef}%</span><b class="num">${baht(s*sp.ef/100)}</b></div>
 ${+OB.rent?`<div><span>เตือนจ่ายค่าห้องทุกวันที่ ${OB.rentDay}</span><b class="num">${baht(+OB.rent)}</b></div>`:''}</div>
 <p class="small mute">สัดส่วน 50% จำเป็น · 20% ลงทุน · 10% เงินสำรอง · 20% ใช้ส่วนตัว ปรับได้ทุกเมื่อในตั้งค่า</p><button class="fab" id="ob-n">เริ่มใช้งาน</button><div style="text-align:center"><button class="link" id="ob-b">ย้อนกลับ</button></div></div>`}
