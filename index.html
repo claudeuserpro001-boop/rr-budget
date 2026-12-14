@@ -41,7 +41,8 @@ label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media(max-width:480px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* home */
-.hero{text-align:center;padding:clamp(28px,7vh,64px) 0 8px}
+.clock{text-align:center;font-size:14px;color:var(--mute);padding-top:10px}
+.hero{text-align:center;padding:clamp(16px,5vh,48px) 0 8px}
 .hero .k{font-size:18px;color:var(--mute)}
 .hero .big{font:600 clamp(58px,18vw,112px)/1.02 var(--disp);letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin:6px 0 10px;white-space:nowrap}
 .hero .big.neg{color:var(--red)}
@@ -116,6 +117,7 @@ svg .b{fill:var(--blue)}svg .r{fill:var(--red)}svg .g{fill:var(--green)}svg .gl{
 svg .ln{stroke:var(--amber);stroke-width:2;stroke-dasharray:5 4;fill:none}svg .lt{fill:var(--amber);font:600 12px var(--body)}
 .two{display:grid;gap:14px}
 @media(min-width:900px){main.wide{max-width:1080px}.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+table.mt{width:100%;border-collapse:collapse;font-size:15px}table.mt th{text-align:right;font-weight:500;color:var(--mute);font-size:13px;padding:6px 8px;white-space:nowrap}table.mt td{text-align:right;padding:4px 8px;border-top:1px solid var(--line);white-space:nowrap}table.mt th:first-child,table.mt td:first-child{text-align:left;padding-left:0}table.mt tr.on td{background:var(--panel)}table.mt .link{min-height:40px;padding:0}
 .donut{display:grid;grid-template-columns:150px minmax(0,1fr);gap:16px;align-items:center}
 @media(max-width:420px){.donut{grid-template-columns:1fr}.donut svg{max-width:180px;margin:auto}}
 .leg{display:grid;gap:6px;font-size:15px}
@@ -162,14 +164,18 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const pad=n=>String(n).padStart(2,'0');
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-const today=()=>ymd(new Date());
+/* Always Thai time (Asia/Bangkok), whatever the device's time zone is set to */
+const TZF=(()=>{try{return new Intl.DateTimeFormat('en-US',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'})}catch(e){return null}})();
+const bkk=t=>{const d=new Date(t??Date.now());if(!TZF)return d;const p={};for(const x of TZF.formatToParts(d))p[x.type]=x.value;return new Date(+p.year,+p.month-1,+p.day,+p.hour%24,+p.minute,+p.second)};
+const nowBkk=()=>bkk();
+const today=()=>ymd(nowBkk());
 const curYm=()=>today().slice(0,7);
 const dimOf=ym=>{const[y,m]=ym.split('-').map(Number);return new Date(y,m,0).getDate()};
 const addM=(ym,k)=>{const[y,m]=ym.split('-').map(Number);const d=new Date(y,m-1+k,1);return d.getFullYear()+'-'+pad(d.getMonth()+1)};
 const TM=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
 const TMS=['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'];
 const ymL=(ym,s)=>{const[y,m]=ym.split('-').map(Number);return(s?TMS:TM)[m-1]+' '+(y+543)};
-const dL=s=>{if(s===today())return'วันนี้';const y=new Date();y.setDate(y.getDate()-1);if(s===ymd(y))return'เมื่อวาน';const[Y,M,D]=s.split('-').map(Number);return D+' '+TMS[M-1]+(Y!==new Date().getFullYear()?' '+(Y+543):'')};
+const dL=s=>{if(s===today())return'วันนี้';const y=nowBkk();y.setDate(y.getDate()-1);if(s===ymd(y))return'เมื่อวาน';const[Y,M,D]=s.split('-').map(Number);return D+' '+TMS[M-1]+(Y!==nowBkk().getFullYear()?' '+(Y+543):'')};
 const r2=n=>Math.round((+n||0)*100)/100;
 const baht=n=>{n=r2(n);return(n<0?'−':'')+'฿'+Math.abs(n).toLocaleString('en-US',{maximumFractionDigits:2})};
 const pct=n=>(n>0?'+':n<0?'−':'')+Math.abs(Math.round(n*100))+'%';
@@ -264,8 +270,8 @@ const budget=budgetOf(),unpaid=unpaidSum(ym),rem=budget-before-unpaid,perDay=rem
 return{budget,unpaid,rem,perDay,left,spent,tod,daysLeft,pct:budget?spent/budget:0}}
 const tone=p=>p>=.9?'red':p>=.7?'amber':'';
 function recentItems(days){const out=[];const cut=Date.now()-days*864e5;for(let k=0;k<Math.ceil(days/28)+1;k++)for(const x of mItems(addM(curYm(),-k)))if((x.ts||0)>=cut)out.push(x);return out}
-function suggest(t,a){const cats=catList(t).filter(c=>!c.hide);const sc={};cats.forEach(c=>sc[c.id]=0);const now=Date.now(),hr=new Date().getHours();
-for(const x of recentItems(180)){if(x.t!==t||!(x.cat in sc))continue;const dh=Math.abs(new Date(x.ts||0).getHours()-hr),dd=Math.min(dh,24-dh);const w=((now-(x.ts||0))/864e5<30?1:.5)*(dd<=1?1.6:dd<=3?1.2:1);sc[x.cat]+=.04*w;if(a>0&&x.amt>0)sc[x.cat]+=Math.exp(-Math.abs(Math.log(a/x.amt))*3)*w}
+function suggest(t,a){const cats=catList(t).filter(c=>!c.hide);const sc={};cats.forEach(c=>sc[c.id]=0);const now=Date.now(),hr=nowBkk().getHours();
+for(const x of recentItems(180)){if(x.t!==t||!(x.cat in sc))continue;const dh=Math.abs(bkk(x.ts||0).getHours()-hr),dd=Math.min(dh,24-dh);const w=((now-(x.ts||0))/864e5<30?1:.5)*(dd<=1?1.6:dd<=3?1.2:1);sc[x.cat]+=.04*w;if(a>0&&x.amt>0)sc[x.cat]+=Math.exp(-Math.abs(Math.log(a/x.amt))*3)*w}
 if(a>0){const P=(id,v)=>{if(id in sc)sc[id]+=v};
 if(t==='exp'){P('food',a<=250?.35:0);P('travel',a<=60?.15:a>=300&&a<=2000?.12:0);P('goods',a>=40&&a<=800?.1:0);P('shop',a>=300?.12:0);P('party',a>=300&&a<=3000?.06:0);P('rent',a>=2500?.15:0);
 for(const r of st().recurring)if(+r.amt===a)P(r.cat,2)}
@@ -344,7 +350,7 @@ if(g){if(g.t!==F.t&&g.v>=1){F.t=g.t;F.m=st().lastMethod[g.t]||F.m;document.query
 let SMP=null,slipOK=false,slipCtl=null;
 $('#sf').addEventListener('change',e=>{const f=e.target.files[0];e.target.value='';if(f&&F)readSlip(f)});
 async function readSlip(f){const h=$('#hint');if(slipCtl)slipCtl.abort();slipCtl=new AbortController();h.textContent='กำลังอ่านสลิป… ครั้งแรกจะมีหน้าต่างขออนุญาตก่อน';
-const y=new Date().getFullYear(),prompt=`The image should be a Thai bank transfer slip, QR/PromptPay payment confirmation or a shop receipt (K PLUS, SCB EASY, Krungthai NEXT, Bualuang, TrueMoney, etc). Read it carefully. Thai slips often use Buddhist-era years (2569 or the short form 69): convert to Gregorian by subtracting 543. If the year is missing assume ${y}. Thai month abbreviations: ม.ค.=01 ก.พ.=02 มี.ค.=03 เม.ย.=04 พ.ค.=05 มิ.ย.=06 ก.ค.=07 ส.ค.=08 ก.ย.=09 ต.ค.=10 พ.ย.=11 ธ.ค.=12.
+const y=nowBkk().getFullYear(),prompt=`The image should be a Thai bank transfer slip, QR/PromptPay payment confirmation or a shop receipt (K PLUS, SCB EASY, Krungthai NEXT, Bualuang, TrueMoney, etc). Read it carefully. Thai slips often use Buddhist-era years (2569 or the short form 69): convert to Gregorian by subtracting 543. If the year is missing assume ${y}. Thai month abbreviations: ม.ค.=01 ก.พ.=02 มี.ค.=03 เม.ย.=04 พ.ค.=05 มิ.ย.=06 ก.ค.=07 ส.ค.=08 ก.ย.=09 ต.ค.=10 พ.ย.=11 ธ.ค.=12.
 Reply with only one JSON object: {"is_slip":true,"amount":123.45,"date":"YYYY-MM-DD","time":"HH:MM","to":"recipient person or shop name as printed","from":"sender name as printed","memo":"memo/note printed on the slip, or null"}. Amount is the total paid, without fees. Use null for anything you cannot read. If the image is not a slip or receipt, reply {"is_slip":false}.`;
 try{const r=await SMP.json(prompt,{images:[f],modelTier:'quick',signal:slipCtl.signal});if(!F||F.edit)return;
 if(!r||r.is_slip!==true||!(+r.amount>0)){$('#hint').textContent='อ่านยอดจากรูปนี้ไม่ได้ ลองรูปสลิปที่ชัดกว่านี้';return}
@@ -398,10 +404,10 @@ nav.hidden=false;nav.querySelectorAll('button').forEach(b=>b.toggleAttribute('ar
 if(tab==='summary'){m.className='wide';m.innerHTML=vSum();drawCharts()}else if(tab==='savings'){m.innerHTML=vSave()}else if(tab==='setup'){m.innerHTML=vSet();loadX().catch(()=>{})}else if(tab==='list'){m.innerHTML=vList();drawList()}else m.innerHTML=vHome()}
 
 /* home */
-function vHome(){const t=todayInfo(),s=st();let h='';
-if(!t.budget)h=`<section class="hero"><div class="k">ยังไม่ได้ตั้งงบเดือนนี้</div><p class="sub">ใส่เงินเดือนหรืองบรายเดือนในหน้าตั้งค่า แล้วแอปจะบอกว่าวันนี้ใช้ได้อีกกี่บาท</p><button class="link" data-tab="setup">ไปตั้งงบ</button></section>`;
-else{const neg=t.left<0;h=`<section class="hero"><div class="k">${neg?'วันนี้ใช้เกินไปแล้ว':'วันนี้ใช้ได้อีก'}</div><div class="big${neg?' neg':''}">${baht(neg?Math.ceil(-t.left):Math.floor(t.left))}</div>
-<p class="sub">งบเหลือ ${baht(Math.max(t.rem,0))} ÷ ${t.daysLeft} วัน = ${baht(Math.max(t.perDay,0))}/วัน${t.tod?` · วันนี้ใช้ไป ${baht(t.tod)}`:''}${t.unpaid?` · กันไว้จ่ายรายการประจำ ${baht(t.unpaid)}`:''}</p>
+function vHome(){const t=todayInfo(),s=st();let h=`<div class="clock" id="clock">${esc(clockText())}</div>`;
+if(!t.budget)h+=`<section class="hero"><div class="k">ยังไม่ได้ตั้งงบเดือนนี้</div><p class="sub">ใส่เงินเดือนหรืองบรายเดือนในหน้าตั้งค่า แล้วแอปจะบอกว่าวันนี้ใช้ได้อีกกี่บาท</p><button class="link" data-tab="setup">ไปตั้งงบ</button></section>`;
+else{const neg=t.left<0;h+=`<section class="hero"><div class="k">${neg?'วันนี้ใช้เกินไปแล้ว':'วันนี้ใช้ได้อีก'}</div><div class="big${neg?' neg':''}">${baht(neg?Math.ceil(-t.left):Math.floor(t.left))}</div>
+<p class="sub">งบเหลือ ${baht(Math.max(t.rem,0))} ÷ ${t.daysLeft} วันที่เหลือ = ${baht(Math.max(t.perDay,0))}/วัน${t.tod?` · วันนี้ใช้ไป ${baht(t.tod)}`:''}${t.unpaid?` · กันไว้จ่ายรายการประจำ ${baht(t.unpaid)}`:''}</p>
 <div style="max-width:420px;margin:14px auto 0"><div class="meter ${tone(t.pct)}" role="img" aria-label="ใช้งบไป ${Math.round(t.pct*100)}%"><i style="width:${Math.min(100,t.pct*100)}%"></i></div><div class="mline"><span>ใช้ไป ${baht(t.spent)} (${Math.round(t.pct*100)}%)</span><span>งบ ${ymL(curYm(),1)} ${baht(t.budget)}</span></div></div></section>`}
 h+=`<button class="fab" data-a="${A(()=>openAdd())}"><svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>บันทึกรายการ</button>`;
 const td=mItems(curYm()).filter(x=>x.d===today());
@@ -409,6 +415,10 @@ h+=`<div class="today small mute">${td.length?`วันนี้บันทึ
 h+=alerts().map(a=>`<div class="alert ${a.tone}" role="status"><div><b>${esc(a.title)}</b>${a.text?`<div class="small mute">${esc(a.text)}</div>`:''}</div><div class="row">${a.acts.map(([l,f,p])=>`<button class="btn s${p?' p':''}" data-a="${A(f)}">${esc(l)}</button>`).join('')}</div></div>`).join('');
 if(mode==='local'&&!false)h+=`<p class="small mute" style="text-align:center">ข้อมูลเก็บในเบราว์เซอร์นี้เท่านั้น ดูวิธีซิงก์ได้ในตั้งค่า</p>`;
 return h}
+const TDAY=['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัสบดี','ศุกร์','เสาร์'];
+function clockText(){const n=nowBkk(),ym=curYm(),D=dimOf(ym),day=n.getDate();return`วัน${TDAY[n.getDay()]}ที่ ${day} ${TM[n.getMonth()]} ${n.getFullYear()+543} · ${pad(n.getHours())}:${pad(n.getMinutes())} น. · เดือนนี้มี ${D} วัน เหลืออีก ${D-day+1} วัน (รวมวันนี้)`}
+let lastDay=today();setInterval(()=>{const c=$('#clock');if(c)c.textContent=clockText();const d=today();if(d!==lastDay){lastDay=d;if(sumYm===addM(d.slice(0,7),-1))sumYm=d.slice(0,7);softRender()}},20000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){const d=today();if(d!==lastDay){lastDay=d;sumYm=d.slice(0,7)}softRender()}});
 function alerts(){const s=st(),ym=curYm(),td=today(),day=+td.slice(8),D=dimOf(ym),out=[];const dis=k=>s.dismissed[k]===ym;const its=mItems(ym);
 const sal=its.filter(x=>x.t==='inc'&&x.cat==='salary');const pd=Math.min(s.payday||25,D);
 if(s.salary>0&&!sal.length&&day>=pd&&!dis('sal'))out.push({tone:'',title:'เงินเดือนเข้าแล้วหรือยัง',text:`ตั้งไว้ว่าเข้าวันที่ ${s.payday} ของทุกเดือน`,acts:[[`ได้รับแล้ว ${baht(s.salary)}`,()=>{const x=addTx({t:'inc',cat:'salary',amt:s.salary,m:'transfer'});undoable(x,'บันทึกเงินเดือนแล้ว');render();openSplit(s.salary)},1],['ยอดไม่เท่าเดิม',()=>openAdd({t:'inc',amt:String(s.salary),cat:'salary'})],['ยังไม่เข้า',()=>dismiss('sal')]]});
@@ -450,7 +460,7 @@ const last=per[mk[mk.length-1]][0];out.push({key,cat,amt,day:days[days.length-1]
 return out.sort((a,b)=>b.amt-a.amt)}
 /* Sunday check-in: one finding, one action */
 const TIPS={food:'ลองห่อข้าวหรือกินร้านใกล้ที่ทำงาน 2 วันต่อสัปดาห์',travel:'ลองรวมธุระให้เป็นทริปเดียว หรือใช้รถไฟฟ้าแทนแท็กซี่บางวัน',shop:'ใส่ของไว้ในตะกร้า 48 ชั่วโมงก่อนกดซื้อ ส่วนใหญ่จะไม่อยากได้แล้ว',party:'สัปดาห์หน้าลองนัดสังสรรค์แค่ 1 ครั้ง',goods:'จดของที่ต้องซื้อก่อนเข้าร้าน แล้วซื้อตามลิสต์',sub:'ดูว่ามีแอปสมาชิกตัวไหนไม่ได้ใช้ในเดือนนี้ แล้วยกเลิก',health:'ค่าใช้จ่ายสุขภาพจำเป็น ไม่ต้องลด แต่ลองเช็กว่าประกันเบิกได้ไหม'};
-function weekCheck(){const now=new Date(),dow=now.getDay();if(dow!==0&&dow!==1)return null;const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(dow===1?1:0));const start=new Date(end);start.setDate(end.getDate()-6);
+function weekCheck(){const now=nowBkk(),dow=now.getDay();if(dow!==0&&dow!==1)return null;const end=new Date(now.getFullYear(),now.getMonth(),now.getDate()-(dow===1?1:0));const start=new Date(end);start.setDate(end.getDate()-6);
 const S0=ymd(start),E0=ymd(end),past=new Date(start);past.setDate(start.getDate()-28);const P0=ymd(past);const cur={},prev={};let tot=0,ptot=0,hasPrev=false;
 for(const it of Object.values(S.months))for(const x of it){if(x.t!=='exp'||x.rid)continue;if(x.d>=S0&&x.d<=E0){cur[x.cat]=(cur[x.cat]||0)+x.amt;tot+=x.amt}else if(x.d>=P0&&x.d<S0){prev[x.cat]=(prev[x.cat]||0)+x.amt/4;ptot+=x.amt/4;hasPrev=true}}
 if(!tot)return null;const key='wk-'+S0,s=st();let worst=null;if(hasPrev)for(const[c,v]of Object.entries(cur)){const pv=prev[c]||0,d=v-pv;if(d>=100&&v>pv*1.2&&(!worst||d>worst.d))worst={c,v,pv,d}}
@@ -485,7 +495,7 @@ let title=T.n?(rate!=null?(rate>=0?`เดือนนี้เก็บได�
 if(ym!==curYm()&&T.n)title=title.replace('เดือนนี้','เดือน'+TM[+ym.slice(5)-1]);
 let h=SMP?vAsk():'';h+=`<div class="mnav"><button aria-label="เดือนก่อน" data-a="${A(()=>{sumYm=addM(sumYm,-1);render()})}">‹</button><div style="text-align:center"><div class="small mute">${ymL(ym)}</div></div><button aria-label="เดือนถัดไป" data-a="${A(()=>{sumYm=addM(sumYm,1);render()})}"${ym>=curYm()?' disabled':''}>›</button></div>
 <h1>${esc(title)}</h1>
-<div class="stats"><div class="stat"><div class="l">รายรับ</div><div class="v">${baht(T.inc)}</div></div><div class="stat"><div class="l">รายจ่าย</div><div class="v">${baht(T.exp)}</div>${P.exp?`<div class="small ${T.exp>P.exp?'up':'down'}">${pct((T.exp-P.exp)/P.exp)} จากเดือนก่อน</div>`:''}</div><div class="stat"><div class="l">โอนออม/ลงทุน</div><div class="v">${baht(T.tr)}</div></div><div class="stat"><div class="l">อัตราการออม</div><div class="v">${rate==null?'–':Math.round(rate*100)+'%'}</div></div></div>`;
+<div class="stats"><div class="stat"><div class="l">รายรับ</div><div class="v">${baht(T.inc)}</div></div><div class="stat"><div class="l">รายจ่าย</div><div class="v">${baht(T.exp)}</div>${(()=>{const cur=ym===curYm(),dd=+today().slice(8),pe=cur?sum(mItems(pm).filter(x=>x.t==='exp'&&+x.d.slice(8)<=dd),x=>x.amt):P.exp;return pe?`<div class="small ${T.exp>pe?'up':'down'}">${pct((T.exp-pe)/pe)} ${cur?`เทียบ 1–${dd} ${TMS[+pm.slice(5)-1]}`:'จากเดือนก่อน'}</div>`:''})()}</div><div class="stat"><div class="l">โอนออม/ลงทุน</div><div class="v">${baht(T.tr)}</div></div><div class="stat"><div class="l">อัตราการออม</div><div class="v">${rate==null?'–':Math.round(rate*100)+'%'}</div></div></div>`;
 if(bud){const p=T.exp/bud;h+=`<div class="card"><div class="mline" style="color:var(--ink)"><b>งบเดือนนี้</b><span class="num">${baht(T.exp)} / ${baht(bud)}</span></div><div class="meter ${tone(p)}"><i style="width:${Math.min(100,p*100)}%"></i></div><div class="small mute">${p<=1?`เหลือ ${baht(bud-T.exp)}`:`เกินงบ ${baht(T.exp-bud)}`} · สีเขียวต่ำกว่า 70% · เหลือง 70–90% · แดงเกิน 90%</div>
 ${s.features.catBudget?catBars(ym):''}</div>`}
 const D=dimOf(ym),dv=Array(D).fill(0);for(const x of mItems(ym))if(x.t==='exp')dv[+x.d.slice(8)-1]+=x.amt;
@@ -494,12 +504,16 @@ h+=`<div class="card"><h2>รายจ่ายรายวัน</h2><p class="
 const tot=T.exp;const parts=bc.map(([c,v])=>({n:catName('exp',c),v,c:catColor(c)}));
 h+=`<div class="two"><div class="card"><h2>แยกตามหมวด</h2>${tot?`<div class="donut" style="margin-top:12px">${donut(parts,tot)}<div class="leg">${parts.map(p=>`<div><i style="background:${p.c}"></i><span>${esc(p.n)}</span><span class="num">${baht(p.v)}</span><span class="small mute" style="width:3em;text-align:right">${Math.round(p.v/tot*100)}%</span></div>`).join('')}</div></div>`:'<div class="empty">ยังไม่มีรายจ่าย</div>'}</div>`;
 const top3=bc.slice(0,3),pb=Object.fromEntries(byCat(pm));
-h+=`<div class="card"><h2>สรุปท้ายเดือน</h2>${top3.length?`<p class="small mute">ใช้มากสุด 3 หมวด เทียบกับ${TM[+pm.slice(5)-1]}</p>${top3.map(([c,v],i)=>{const pv=pb[c]||0;return`<div class="set"><span class="grow">${i+1}. ${esc(catName('exp',c))}</span><span class="num">${baht(v)}</span><span class="small ${pv?v>pv?'up':'down':'mute'}" style="width:5.5em;text-align:right">${pv?pct((v-pv)/pv):'ใหม่'}</span></div>`}).join('')}
+const dE=ym===curYm()?+today().slice(8):ym<curYm()?D:0,avgD=dE?T.exp/dE:0,mxI=dv.indexOf(Math.max(...dv));
+h+=`<div class="card"><h2>${ym===curYm()?'สรุปเดือนนี้ (ถึงวันนี้)':'สรุปท้ายเดือน'}</h2><div class="res" style="margin:10px 0"><div><span>${TM[+ym.slice(5)-1]} มี</span><b>${D} วัน${ym===curYm()?` · ผ่านไป ${dE} วัน`:''}</b></div><div><span>ใช้เฉลี่ยวันละ</span><b class="num">${baht(avgD)}</b></div>${T.exp?`<div><span>วันที่ใช้มากสุด</span><b class="num">${mxI+1} ${TMS[+ym.slice(5)-1]} · ${baht(dv[mxI])}</b></div>`:''}${T.inc?`<div><span>เหลือเก็บ</span><b class="num ${T.inc-T.exp>=0?'down':'up'}">${baht(T.inc-T.exp)}</b></div>`:''}</div>${top3.length?`<p class="small mute">ใช้มากสุด 3 หมวด เทียบกับ${TM[+pm.slice(5)-1]}</p>${top3.map(([c,v],i)=>{const pv=pb[c]||0;return`<div class="set"><span class="grow">${i+1}. ${esc(catName('exp',c))}</span><span class="num">${baht(v)}</span><span class="small ${pv?v>pv?'up':'down':'mute'}" style="width:5.5em;text-align:right">${pv?pct((v-pv)/pv):'ใหม่'}</span></div>`}).join('')}
 <p style="margin-bottom:0">${P.exp?`รายจ่ายรวม${T.exp>P.exp?'เพิ่มขึ้น':'ลดลง'} <b class="${T.exp>P.exp?'up':'down'}">${Math.abs(Math.round((T.exp-P.exp)/P.exp*100))}%</b> จากเดือนก่อน (${baht(P.exp)} → ${baht(T.exp)})`:'ยังไม่มีข้อมูลเดือนก่อนให้เทียบ'}</p>`:'<div class="empty">ยังไม่มีรายจ่าย</div>'}</div></div>`;
 const yr=[];for(let k=11;k>=0;k--){const m=addM(ym,-k),t=monthTot(m);yr.push({m,inc:t.inc,exp:t.exp,rate:t.inc>0?(t.inc-t.exp)/t.inc:null})}
 charts.push(['year',sv=>drawYear(sv,yr)]);charts.push(['rate',sv=>drawRate(sv,yr)]);
 h+=`<div class="two"><div class="card"><h2>รายรับเทียบรายจ่าย 12 เดือน</h2><p class="small mute"><span style="color:var(--blue)">■</span> รายรับ &nbsp; <span style="color:var(--red)">■</span> รายจ่าย</p><div class="fig" id="ch-year"><svg></svg></div></div>
 <div class="card"><h2>อัตราการออมต่อเดือน</h2><p class="small mute">(รายรับ − รายจ่าย) ÷ รายรับ · เงินที่โอนไปออม/ลงทุนนับเป็นเงินออม</p><div class="fig" id="ch-rate"><svg></svg></div></div></div>`;
+const allM=Object.keys(S.months).filter(k=>S.months[k].length&&k<=curYm()).sort().reverse();
+if(allM.length)h+=`<div class="card"><h2>สรุปทุกเดือน</h2><p class="small mute">แตะเดือนเพื่อดูรายละเอียด · เฉลี่ยต่อวันหารด้วยจำนวนวันจริงของเดือนนั้น (เดือนปัจจุบันหารด้วยวันที่ผ่านมา)</p><div class="scroll"><table class="mt"><thead><tr><th>เดือน</th><th>วัน</th><th>รายรับ</th><th>รายจ่าย</th><th>เฉลี่ย/วัน</th><th>ออม</th></tr></thead><tbody>${allM.map(m=>{const t=monthTot(m),Dm=dimOf(m),de=m===curYm()?+today().slice(8):Dm,r=t.inc>0?Math.round((t.inc-t.exp)/t.inc*100)+'%':'–';
+return`<tr${m===ym?' class="on"':''}><td><button class="link" data-a="${A(()=>{sumYm=m;window.scrollTo(0,0);render()})}">${ymL(m,1)}</button></td><td>${m===curYm()?de+'/'+Dm:Dm}</td><td class="num">${baht(t.inc)}</td><td class="num">${baht(t.exp)}</td><td class="num">${baht(t.exp/de)}</td><td class="${t.inc&&t.inc<t.exp?'up':''}">${r}</td></tr>`}).join('')}</tbody></table></div></div>`;
 return h}
 /* ask about your money in plain Thai */
 const ASK={turns:[],busy:false,ctl:null,live:''};
@@ -665,7 +679,7 @@ const ms=Object.keys(S.months).filter(k=>S.months[k].length).sort();X.utils.book
 if(S.invest.items.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['ชื่อ','ประเภท','เงินต้น','มูลค่าปัจจุบัน','กำไร/ขาดทุน','อัปเดตล่าสุด'],...S.invest.items.map(x=>[x.n,INVT[x.type]||x.type,+x.cost||0,+x.val||0,r2((+x.val||0)-(+x.cost||0)),x.upd||''])]),'พอร์ตลงทุน');
 const out=X.write(wb,{type:'array',bookType:'xlsx'});saveFile(`income-expense-${stamp()}.xlsx`,new Uint8Array(out),null)}
 function icsEsc(t){return String(t).replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,' ')}
-function nextDue(day){const t=new Date();const D=dimOf(curYm());let d=new Date(t.getFullYear(),t.getMonth(),Math.min(day,D));if(ymd(d)<today()){const n=addM(curYm(),1);d=new Date(+n.slice(0,4),+n.slice(5)-1,Math.min(day,dimOf(n)))}return ymd(d).replace(/-/g,'')}
+function nextDue(day){const t=nowBkk();const D=dimOf(curYm());let d=new Date(t.getFullYear(),t.getMonth(),Math.min(day,D));if(ymd(d)<today()){const n=addM(curYm(),1);d=new Date(+n.slice(0,4),+n.slice(5)-1,Math.min(day,dimOf(n)))}return ymd(d).replace(/-/g,'')}
 function expIcs(){const s=st(),now=new Date().toISOString().replace(/[-:]/g,'').slice(0,15)+'Z';const ev=[];
 const one=(uid,day,title)=>ev.push('BEGIN:VEVENT',`UID:${uid}@rr-budget`,`DTSTAMP:${now}`,`DTSTART;VALUE=DATE:${nextDue(day)}`,`RRULE:FREQ=MONTHLY;BYMONTHDAY=${day>=31?-1:day}`,`SUMMARY:${icsEsc(title)}`,'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(title)}`,'TRIGGER:-PT15H','END:VALARM','END:VEVENT');
 for(const r of s.recurring)one(r.id,r.day,`ครบกำหนด ${r.n} ${r.var?'ประมาณ ':''}${baht(estAmt(r))}`);if(s.cc.due)one('cc',s.cc.due,'ครบกำหนดจ่ายบิลบัตรเครดิต');
