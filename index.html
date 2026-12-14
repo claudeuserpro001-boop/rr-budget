@@ -189,7 +189,7 @@ const PAL=['#0b4f8a','#c1121f','#1d7a46','#c98a00','#6b3fa0','#0f8b8d','#d4572a'
 const SPL=[['need','ค่าใช้จ่ายจำเป็น'],['inv','ลงทุน'],['ef','เงินสำรอง'],['me','ใช้ส่วนตัว']];
 const defCats=()=>({inc:[['salary','เงินเดือน'],['bonus','โบนัส'],['ot','OT'],['side','รายได้เสริม'],['div','ดอกเบี้ย/ปันผล']].map(([id,n])=>({id,n})),
 exp:[['rent','ค่าห้อง',1],['util','ค่าน้ำ-ไฟ',1],['net','ค่าเน็ตบ้าน',1],['phone','ค่าโทรศัพท์',1],['food','อาหาร',1],['travel','เดินทาง/น้ำมัน',1],['goods','ของใช้',1],['shop','ช้อปปิ้ง',0],['party','สังสรรค์',0],['health','สุขภาพ',1],['ins','ประกัน',1],['family','ส่งให้ครอบครัว',1],['loan','ผ่อนชำระ',1],['sub','สมาชิกรายเดือน',0],['other','อื่นๆ',0]].map(([id,n,e])=>({id,n,ess:!!e}))});
-const defSettings=()=>({v:1,onboarded:false,salary:0,payday:25,split:{need:50,inv:20,ef:10,me:20},budget:null,catBudgets:{},features:{invest:false,catBudget:false},cats:defCats(),recurring:[],efStart:0,dismissed:{},splitDone:{},skip:{},extra:{},extraDone:{},cc:{start:0,due:0},goals:[],subNo:[],dailyStart:null,lastMethod:{exp:'cash',inc:'transfer',tr:'transfer'}});
+const defSettings=()=>({v:1,onboarded:false,salary:0,payday:25,split:{need:50,inv:20,ef:10,me:20},budget:null,catBudgets:{},features:{invest:false,catBudget:false},cats:defCats(),recurring:[],efStart:0,dismissed:{},splitDone:{},skip:{},extra:{},extraDone:{},cc:{start:0,due:0},goals:[],subNo:[],dailyStart:null,lastBackup:null,bkSnooze:null,lastMethod:{exp:'cash',inc:'transfer',tr:'transfer'}});
 function norm(s){const d=defSettings();s=Object.assign(d,s&&typeof s==='object'?s:{});s.split=Object.assign(defSettings().split,s.split||{});s.features=Object.assign({invest:false,catBudget:false},s.features||{});
 if(!s.cats||!Array.isArray(s.cats.exp)||!Array.isArray(s.cats.inc))s.cats=defCats();
 s.cc=Object.assign({start:0,due:0},s.cc||{});if(!Array.isArray(s.goals))s.goals=[];if(!Array.isArray(s.subNo))s.subNo=[];for(const k of['catBudgets','dismissed','splitDone','skip','extra','extraDone'])if(!s[k]||typeof s[k]!=='object'||Array.isArray(s[k]))s[k]={};
@@ -450,6 +450,7 @@ const t=todayInfo();if(t.budget&&t.pct>=.9&&!dis('bud'))out.push({tone:'red',tit
 if(s.features.catBudget){const bc=Object.fromEntries(byCat(ym));for(const[c,b]of Object.entries(s.catBudgets)){if(!(b>0))continue;const sp=bc[c]||0;if(sp/b>=.9&&!dis('cb-'+c))out.push({tone:sp>b?'red':'amber',title:`หมวด${catName('exp',c)}ใช้ไป ${Math.round(sp/b*100)}% แล้ว`,text:`ใช้ ${baht(sp)} จากงบ ${baht(b)}`,acts:[['รับทราบ',()=>dismiss('cb-'+c)]]})}}
 for(const c of subCands().slice(0,1))out.push({tone:'',title:`${c.name} ${baht(c.amt)} ดูเหมือนจ่ายทุกเดือน`,text:`จ่ายเมื่อ ${c.dates.map(dL).join(' และ ')} · ตั้งเป็นรายการประจำไหม แอปจะเตือนให้เอง`,acts:[['ตั้งเป็นรายการประจำ',()=>{const r={id:uid8(),n:c.name.slice(0,40),cat:c.cat,amt:c.amt,day:c.day,m:c.m};s.recurring.push(r);s.subNo.push(c.key);saveSet();if(c.lastItem.d.slice(0,7)===ym)putTx({...c.lastItem,rid:r.id});toast(`ตั้ง ${r.n} เป็นรายการประจำแล้ว`);render()},1],['ไม่ใช่',()=>{s.subNo.push(c.key);saveSet();render()}]]});
 const wk=weekCheck();if(wk&&!s.dismissed['wk-'+wk.start])out.push(wk.card);
+if(mode==='local'&&(!s.bkSnooze||s.bkSnooze<=td)){const nb=!s.lastBackup,n=txCount(),ago=nb?0:bkDays(s.lastBackup);if((nb&&n>=10)||(!nb&&ago>=7&&n>0))out.push({tone:'amber',title:nb?'ยังไม่เคยสำรองข้อมูล':`ไม่ได้สำรองข้อมูลมา ${ago} วัน`,text:'ข้อมูลเก็บในเครื่องนี้เท่านั้น ถ้าล้างเบราว์เซอร์หรือเปลี่ยนเครื่องจะหาย'+(canShareBk()?' กดแล้วเลือก Google Drive หรือ "บันทึกไปยังไฟล์" (iCloud)':''),acts:[['สำรองตอนนี้',backup,1],['ไว้ทีหลัง',()=>{s.bkSnooze=bkAdd(td,3);saveSet();render()}]]})}
 const pm=addM(ym,-1);if(day<=5&&mItems(pm).length&&!s.dismissed['sum-'+pm]){const top=byCat(pm)[0];out.push({tone:'',title:`สรุปเดือน${TM[+pm.slice(5)-1]}พร้อมแล้ว`,text:top?`ใช้มากสุดคือ${catName('exp',top[0])} ${baht(top[1])}`:'',acts:[['ดูสรุป',()=>{s.dismissed['sum-'+pm]=1;saveSet();sumYm=pm;go('summary')},1]]})}
 return out}
 
@@ -660,7 +661,7 @@ ${s.features.catBudget?`<h3 style="margin:14px 0 4px;font-size:16px">งบร�
 <div class="card"><h2>หมวดหมู่</h2><p class="small mute">แก้ชื่อได้ทันที ติ๊ก "จำเป็น" สำหรับหมวดที่ใช้คำนวณเงินสำรอง 6 เดือน</p>
 ${[['exp','หมวดรายจ่าย'],['inc','หมวดรายรับ']].map(([t,l])=>`<details${t==='exp'?'':''}><summary>${l} (${s.cats[t].length})</summary>${s.cats[t].map(c=>`<div class="catrow"><input type="text" data-f="cn-${t}-${esc(c.id)}" value="${esc(c.n)}" maxlength="40" aria-label="ชื่อหมวด">${t==='exp'?`<label><input type="checkbox" data-f="ce-${esc(c.id)}"${c.ess?' checked':''}>จำเป็น</label>`:'<span></span>'}<label><input type="checkbox" data-f="ch-${t}-${esc(c.id)}"${c.hide?' checked':''}>ซ่อน</label></div>`).join('')}</details>`).join('')}
 <div class="row" style="margin-top:10px"><select id="nc-t" style="width:auto"><option value="exp">รายจ่าย</option><option value="inc">รายรับ</option></select><input type="text" id="nc-n" class="grow" placeholder="ชื่อหมวดใหม่" maxlength="40" style="width:auto"><button class="btn p" data-a="${A(addCat)}">เพิ่ม</button></div></div>
-<div class="card"><h2>ส่งออกและสำรองข้อมูล</h2><div class="row" style="margin-top:10px"><button class="btn" data-a="${A(expXlsx)}">ส่งออก Excel</button><button class="btn" data-a="${A(expCsv)}">ส่งออก CSV</button><button class="btn" data-a="${A(backup)}">สำรองข้อมูล</button><button class="btn" data-a="${A(()=>$('#rf').click())}">กู้คืนจากไฟล์</button></div><p class="small mute">ไฟล์สำรองเป็น .json ใช้กู้คืนได้ทุกอุปกรณ์</p></div>
+<div class="card"><h2>ส่งออกและสำรองข้อมูล</h2><div class="row" style="margin-top:10px"><button class="btn" data-a="${A(expXlsx)}">ส่งออก Excel</button><button class="btn" data-a="${A(expCsv)}">ส่งออก CSV</button><button class="btn${mode==='local'?' p':''}" data-a="${A(backup)}">${canShareBk()?'สำรองไป Drive / iCloud':'สำรองข้อมูล'}</button><button class="btn" data-a="${A(()=>$('#rf').click())}">กู้คืนจากไฟล์</button></div>${mode==='local'?`<p class="small" style="margin-bottom:4px"><b>${bkLine()}</b> · แอปจะเตือนทุก 7 วัน</p>`:''}<p class="small mute">ไฟล์สำรองเป็น .json ใช้กู้คืนได้ทุกอุปกรณ์${mode==='local'?'. บน iPhone ให้กดแชร์ แล้ว "เพิ่มไปยังหน้าจอโฮม" Safari จะไม่ลบข้อมูลเมื่อไม่ได้เปิดนานๆ':''}</p></div>
 <div class="card"><h2>เริ่มใหม่</h2><p class="small mute">ลบรายการ การตั้งค่า และพอร์ตทั้งหมด แล้วเริ่มตัวช่วยตั้งค่าใหม่</p><button class="btn d" data-a="${A(()=>confirmBox('ลบข้อมูลทั้งหมด?','ลบแล้วกู้คืนไม่ได้ ถ้าต้องการเก็บไว้ ให้กดสำรองข้อมูลก่อน','ลบทั้งหมด',resetAll))}">ลบข้อมูลทั้งหมด</button></div>`;
 return h}
 $('#main').addEventListener('change',e=>{const f=e.target.dataset&&e.target.dataset.f;if(!f||!S.settings)return;const s=st(),v=e.target.value,c=e.target.checked;
@@ -703,12 +704,21 @@ function expIcs(){const s=st(),now=new Date().toISOString().replace(/[-:]/g,'').
 const one=(uid,day,title)=>ev.push('BEGIN:VEVENT',`UID:${uid}@rr-budget`,`DTSTAMP:${now}`,`DTSTART;VALUE=DATE:${nextDue(day)}`,`RRULE:FREQ=MONTHLY;BYMONTHDAY=${day>=31?-1:day}`,`SUMMARY:${icsEsc(title)}`,'BEGIN:VALARM','ACTION:DISPLAY',`DESCRIPTION:${icsEsc(title)}`,'TRIGGER:-PT15H','END:VALARM','END:VEVENT');
 for(const r of s.recurring)one(r.id,r.day,`ครบกำหนด ${r.n} ${r.var?'ประมาณ ':''}${baht(estAmt(r))}`);if(s.cc.due)one('cc',s.cc.due,'ครบกำหนดจ่ายบิลบัตรเครดิต');
 const t=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//rr-budget//TH','CALSCALE:GREGORIAN',...ev,'END:VCALENDAR'].join('\r\n');saveFile('bills-reminders.ics',t,t)}
-function backup(){const t=JSON.stringify({app:'rr-budget',v:1,exported:new Date().toISOString(),settings:S.settings,invest:S.invest,months:S.months});saveFile(`income-expense-backup-${stamp()}.json`,t,t)}
+const bkAdd=(d,k)=>new Date(Date.parse(d)+k*864e5).toISOString().slice(0,10);
+const bkDays=d=>Math.round((Date.parse(today())-Date.parse(d))/864e5);
+function txCount(){let n=0;for(const v of Object.values(S.months||{}))if(Array.isArray(v))n+=v.length;return n}
+function bkFile(t){try{const f=new File([t],`income-expense-backup-${stamp()}.json`,{type:'application/json'});return navigator.canShare&&navigator.canShare({files:[f]})?f:null}catch(e){return null}}
+function canShareBk(){return !window.claude&&!!bkFile('{}')}
+function bkDone(){const s=st();if(!s)return;s.lastBackup=today();s.bkSnooze=null;saveSet();render()}
+async function backup(){const t=JSON.stringify({app:'rr-budget',v:1,exported:new Date().toISOString(),settings:S.settings,invest:S.invest,months:S.months});
+if(!window.claude){const f=bkFile(t);if(f){try{await navigator.share({files:[f],title:'สำรองข้อมูลรายรับ-รายจ่าย'});toast('สำรองข้อมูลแล้ว');bkDone();return}catch(e){if(e&&e.name==='AbortError')return}}}
+await saveFile(`income-expense-backup-${stamp()}.json`,t,t);bkDone()}
+function bkLine(){const s=st();if(!s||!s.lastBackup)return 'ยังไม่เคยสำรองข้อมูล';const n=bkDays(s.lastBackup);return `สำรองล่าสุด ${n<=0?'วันนี้':n===1?'เมื่อวาน':n+' วันก่อน'}`}
 $('#rf').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;let j;try{j=JSON.parse(await f.text())}catch(er){toast('อ่านไฟล์ไม่ได้');return}
 if(!j||j.app!=='rr-budget'||!j.settings||typeof j.months!=='object'){toast('ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอปนี้');return}
 let n=0;for(const v of Object.values(j.months))if(Array.isArray(v))n+=v.length;
 confirmBox('กู้คืนข้อมูลจากไฟล์?',`ไฟล์มี ${n} รายการ ข้อมูลปัจจุบันจะถูกแทนที่ทั้งหมด`,'กู้คืน',()=>{const nm={};
-for(const[k,v]of Object.entries(j.months))if(/^\d{4}-\d{2}$/.test(k)&&Array.isArray(v))nm[k]=v.filter(x=>x&&typeof x.amt==='number'&&typeof x.d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&['exp','inc','tr'].includes(x.t)).map(x=>({...x,id:String(x.id||uid8()),cat:String(x.cat),note:String(x.note||''),m:METH[x.m]?x.m:'cash'}));
+for(const[k,v]of Object.entries(j.months))if(/^\d{4}-\d{2}$/.test(k)&&Array.isArray(v))nm[k]=v.filter(x=>x&&typeof x.amt==='number'&&typeof x.d==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x.d)&&['exp','inc','tr','cc'].includes(x.t)).map(x=>({...x,id:String(x.id||uid8()),cat:String(x.cat),note:String(x.note||''),m:METH[x.m]?x.m:'cash'}));
 const ks=clearAllTx();for(const[k,v]of Object.entries(nm)){ARCH[k]=v;if(!ks.includes('m-'+k))ks.push('m-'+k)}rebuild();S.settings=norm(j.settings);S.settings.onboarded=true;S.invest={items:Array.isArray(j.invest&&j.invest.items)?j.invest.items:[]};
 persist('settings','invest',...ks);toast('กู้คืนข้อมูลแล้ว');go('record')})});
 
@@ -718,7 +728,7 @@ function vOnboard(){const dots=`<div class="dots">${[1,2,3].map(i=>`<i class="${
 if(mode!=='local'&&!ready&&timedOut&&!S.settings)return`<div class="ob"><h1>ยังเชื่อมต่อข้อมูลไม่ได้</h1><p class="mute">ถ้าเคยใช้แอปนี้บนอุปกรณ์อื่น รอสักครู่ให้ข้อมูลโหลด หรือเริ่มตั้งค่าใหม่บนเครื่องนี้</p><button class="btn p" data-a="${A(()=>{timedOut=false;S.settings=defSettings();render()})}">เริ่มตั้งค่าใหม่</button></div>`;
 if(OB.step===1)return`<div class="ob">${dots}<p class="mute" style="margin-top:20px">ตั้งค่า 1 นาที แล้วแอปจะคิดงบให้เอง</p><div class="q">เงินเดือนเท่าไร</div><input class="bigin" type="number" inputmode="decimal" id="ob-s" placeholder="฿0" value="${esc(OB.salary)}" autofocus>
 <label class="f" style="margin-top:14px">เงินเดือนเข้าวันที่<input type="number" inputmode="numeric" min="1" max="31" id="ob-p" value="${OB.payday}"></label>
-<button class="fab" id="ob-n">ถัดไป</button><div style="text-align:center"><button class="link" id="ob-skip">ข้าม ตั้งเองทีหลัง</button></div></div>`;
+<button class="fab" id="ob-n">ถัดไป</button><div style="text-align:center"><button class="link" id="ob-skip">ข้าม ตั้งเองทีหลัง</button></div>${OB.step===1?`<div style="text-align:center"><button class="link" id="ob-rs">มีไฟล์สำรองอยู่แล้ว? กู้คืนข้อมูล</button></div>`:''}</div>`;
 if(OB.step===2)return`<div class="ob">${dots}<div class="q" style="margin-top:28px">ค่าห้องเท่าไร</div><input class="bigin" type="number" inputmode="decimal" id="ob-r" placeholder="฿0" value="${esc(OB.rent)}" autofocus>
 <label class="f" style="margin-top:14px">ต้องจ่ายทุกวันที่<input type="number" inputmode="numeric" min="1" max="31" id="ob-d" value="${OB.rentDay}"></label><p class="small mute">ไม่มีค่าห้อง เว้นว่างได้ ค่าเน็ต ค่าโทรศัพท์ ประกัน เพิ่มเป็นรายการประจำได้ในตั้งค่า</p>
 <button class="fab" id="ob-n">ถัดไป</button><div style="text-align:center"><button class="link" id="ob-b">ย้อนกลับ</button></div></div>`;
@@ -730,7 +740,7 @@ ${+OB.rent?`<div><span>เตือนจ่ายค่าห้องทุก
 <p class="small mute">สัดส่วน 50% จำเป็น · 20% ลงทุน · 10% เงินสำรอง · 20% ใช้ส่วนตัว ปรับได้ทุกเมื่อในตั้งค่า</p><button class="fab" id="ob-n">เริ่มใช้งาน</button><div style="text-align:center"><button class="link" id="ob-b">ย้อนกลับ</button></div></div>`}
 function bindOb(){const n=$('#ob-n'),b=$('#ob-b'),sk=$('#ob-skip');const f=$('[autofocus]');if(f)setTimeout(()=>f.focus(),50);
 const grab=()=>{const s=$('#ob-s'),p=$('#ob-p'),r=$('#ob-r'),d=$('#ob-d');if(s)OB.salary=s.value;if(p)OB.payday=Math.min(31,Math.max(1,parseInt(p.value)||25));if(r)OB.rent=r.value;if(d)OB.rentDay=Math.min(31,Math.max(1,parseInt(d.value)||5))};
-if(n)n.onclick=()=>{grab();if(OB.step<3){OB.step++;render()}else finishOb()};if(b)b.onclick=()=>{grab();OB.step--;render()};if(sk)sk.onclick=()=>{OB.salary='';finishOb()};
+if(n)n.onclick=()=>{grab();if(OB.step<3){OB.step++;render()}else finishOb()};if(b)b.onclick=()=>{grab();OB.step--;render()};if(sk)sk.onclick=()=>{OB.salary='';finishOb()};const rs=$('#ob-rs');if(rs)rs.onclick=()=>$('#rf').click();
 document.querySelectorAll('.ob input').forEach(i=>i.onkeydown=e=>{if(e.key==='Enter'&&n)n.click()})}
 function finishOb(){const s=S.settings&&!S.settings.onboarded?S.settings:defSettings();s.salary=Math.max(0,r2(OB.salary));s.payday=OB.payday;
 if(+OB.rent>0&&!s.recurring.some(r=>r.cat==='rent'))s.recurring.push({id:uid8(),n:'ค่าห้อง',cat:'rent',amt:r2(OB.rent),day:OB.rentDay,m:'transfer'});
@@ -738,7 +748,8 @@ s.onboarded=true;S.settings=s;saveSet();tab='record';render();toast('พร้�
 
 /* boot */
 render();
-(async()=>{try{let c=window.claude;if(!c||!c.use){await new Promise(r=>setTimeout(r,1200));c=window.claude}
+(async()=>{try{try{if(!window.claude&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+let c=window.claude;if(!c||!c.use){await new Promise(r=>setTimeout(r,1200));c=window.claude}
 if(!c||!c.use){mode='local';clearTimeout(lt);softRender();return}
 c.use('sample').then(async sm=>{SMP=sm;if(sm){const L=await sm.limits().catch(()=>null);slipOK=!!(L&&L.images)}softRender()}).catch(()=>{});
 const[d,u]=await Promise.all([c.use('db'),c.use('user')]);if(!d||!u){mode='local';clearTimeout(lt);softRender();return}
