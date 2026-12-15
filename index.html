@@ -37,6 +37,7 @@ h2{font-size:20px}
 .link{background:none;border:0;color:var(--blue);padding:8px 0;font-weight:500;min-height:44px}
 input[type=number],input[type=text],input[type=date],input[type=search],select{min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font-size:16px;width:100%}
 label.f{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+[hidden]{display:none!important}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media(max-width:480px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -185,11 +186,13 @@ const METH={cash:'เงินสด',transfer:'โอน',card:'บัตรเ
 const TYPE={exp:'รายจ่าย',inc:'รายรับ',tr:'โอนออม/ลงทุน',cc:'จ่ายบิลบัตรเครดิต'};
 const WAL=[{id:'ef',n:'เงินสำรองฉุกเฉิน'},{id:'inv',n:'ลงทุน'},{id:'sav',n:'ออมทั่วไป'}];
 const INVT={fund:'กองทุนรวม',tax:'SSF/RMF',stock:'หุ้น',gold:'ทองคำ',fixed:'เงินฝากประจำ'};
+const UNITL={fund:'หน่วย',tax:'หน่วย',stock:'หุ้น',gold:'บาท (น้ำหนักทอง)'};const UNITS={fund:'หน่วย',tax:'หน่วย',stock:'หุ้น',gold:'บาททอง'};
+const PX={busy:false,ok:false};const nf=v=>(+v).toLocaleString('th-TH',{maximumFractionDigits:4});
 const PAL=['#0b4f8a','#c1121f','#1d7a46','#c98a00','#6b3fa0','#0f8b8d','#d4572a','#2f6fd0','#a8326e','#7a8c1d','#8a5a2b','#3a3f8f','#4a9a7a','#b05a9a','#5b6270','#e07b39','#2c7fb8'];
 const SPL=[['need','ค่าใช้จ่ายจำเป็น'],['inv','ลงทุน'],['ef','เงินสำรอง'],['me','ใช้ส่วนตัว']];
 const defCats=()=>({inc:[['salary','เงินเดือน'],['bonus','โบนัส'],['ot','OT'],['side','รายได้เสริม'],['div','ดอกเบี้ย/ปันผล']].map(([id,n])=>({id,n})),
 exp:[['rent','ค่าห้อง',1],['util','ค่าน้ำ-ไฟ',1],['net','ค่าเน็ตบ้าน',1],['phone','ค่าโทรศัพท์',1],['food','อาหาร',1],['travel','เดินทาง/น้ำมัน',1],['goods','ของใช้',1],['shop','ช้อปปิ้ง',0],['party','สังสรรค์',0],['health','สุขภาพ',1],['ins','ประกัน',1],['family','ส่งให้ครอบครัว',1],['loan','ผ่อนชำระ',1],['sub','สมาชิกรายเดือน',0],['other','อื่นๆ',0]].map(([id,n,e])=>({id,n,ess:!!e}))});
-const defSettings=()=>({v:1,onboarded:false,salary:0,payday:25,split:{need:50,inv:20,ef:10,me:20},budget:null,catBudgets:{},features:{invest:false,catBudget:false},cats:defCats(),recurring:[],efStart:0,dismissed:{},splitDone:{},skip:{},extra:{},extraDone:{},cc:{start:0,due:0},goals:[],subNo:[],dailyStart:null,lastBackup:null,bkSnooze:null,lastMethod:{exp:'cash',inc:'transfer',tr:'transfer'}});
+const defSettings=()=>({v:1,onboarded:false,salary:0,payday:25,split:{need:50,inv:20,ef:10,me:20},budget:null,catBudgets:{},features:{invest:false,catBudget:false},cats:defCats(),recurring:[],efStart:0,dismissed:{},splitDone:{},skip:{},extra:{},extraDone:{},cc:{start:0,due:0},goals:[],subNo:[],dailyStart:null,lastBackup:null,bkSnooze:null,pxLast:null,lastMethod:{exp:'cash',inc:'transfer',tr:'transfer'}});
 function norm(s){const d=defSettings();s=Object.assign(d,s&&typeof s==='object'?s:{});s.split=Object.assign(defSettings().split,s.split||{});s.features=Object.assign({invest:false,catBudget:false},s.features||{});
 if(!s.cats||!Array.isArray(s.cats.exp)||!Array.isArray(s.cats.inc))s.cats=defCats();
 s.cc=Object.assign({start:0,due:0},s.cc||{});if(!Array.isArray(s.goals))s.goals=[];if(!Array.isArray(s.subNo))s.subNo=[];for(const k of['catBudgets','dismissed','splitDone','skip','extra','extraDone'])if(!s[k]||typeof s[k]!=='object'||Array.isArray(s[k]))s[k]={};
@@ -606,12 +609,13 @@ if(hasCard){const sw=sum(mItems(ym).filter(x=>x.t==='exp'&&x.m==='card'),x=>x.am
 h+=vGoals();
 h+=`<div class="card"><h2>แบ่งเงินเดือน</h2><p class="small mute">ตามสัดส่วนที่ตั้งไว้ จากเงินเดือน ${baht(s.salary)}</p>${SPL.map(([k,n])=>{const v=r2(s.salary*s.split[k]/100);const dn=k==='inv'||k==='ef'?done(k):null;return`<div class="set"><span class="grow">${n} <span class="small mute">${s.split[k]}%</span>${dn!=null?`<br><span class="small ${dn>=v-0.5&&v>0?'down':'mute'}">เดือนนี้โอนแล้ว ${baht(dn)}</span>`:''}</span><span class="num">${baht(v)}</span></div>`}).join('')}
 <div class="row" style="margin-top:10px"><button class="btn p" data-a="${A(()=>openSplit(sum(mItems(ym).filter(x=>x.t==='inc'&&x.cat==='salary'),x=>x.amt)||s.salary))}">ดูยอดที่ต้องโอนเดือนนี้</button></div></div>`;
-if(!s.features.invest)h+=`<div class="card"><h2>พอร์ตลงทุน</h2><p class="mute">บันทึกกองทุนรวม SSF/RMF หุ้น ทองคำ เงินฝากประจำ อัปเดตมูลค่าเอง ดูกำไรขาดทุนและสัดส่วนพอร์ต ปิดไว้ก่อนเพื่อให้หน้าจอไม่รก</p><button class="btn p" data-a="${A(()=>{s.features.invest=true;saveSet();render()})}">เปิดใช้พอร์ตลงทุน</button></div>`;
+if(!s.features.invest)h+=`<div class="card"><h2>พอร์ตลงทุน</h2><p class="mute">บันทึกกองทุนรวม SSF/RMF หุ้น ทองคำ เงินฝากประจำ ใส่จำนวนหุ้นหรือหน่วยแล้วแอปคำนวณมูลค่าให้ ดูกำไรขาดทุนและสัดส่วนพอร์ต ปิดไว้ก่อนเพื่อให้หน้าจอไม่รก</p><button class="btn p" data-a="${A(()=>{s.features.invest=true;saveSet();render()})}">เปิดใช้พอร์ตลงทุน</button></div>`;
 else{const it=S.invest.items,cost=sum(it,x=>+x.cost||0),val=sum(it,x=>+x.val||0),pl=val-cost;const bt={};it.forEach(x=>bt[x.type]=(bt[x.type]||0)+(+x.val||0));const tk=Object.keys(INVT);
 const parts=Object.entries(bt).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]).map(([k,v])=>({n:INVT[k]||k,v,c:PAL[tk.indexOf(k)*2%PAL.length]}));
-h+=`<div class="card"><h2>พอร์ตลงทุน</h2>${it.length?`<div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><div class="l">มูลค่าปัจจุบัน</div><div class="v">${baht(val)}</div></div><div class="stat"><div class="l">เงินต้น</div><div class="v">${baht(cost)}</div></div><div class="stat"><div class="l">กำไร/ขาดทุน</div><div class="v ${pl>=0?'down':'up'}">${pl>=0?'+':''}${baht(pl)}</div><div class="small ${pl>=0?'down':'up'}">${cost?pct(pl/cost):''}</div></div></div>
+const pu=it.filter(x=>x.type!=='fixed'&&+x.units>0);if(PX.ok&&pu.length&&s.pxLast&&s.pxLast!==today()&&!PX.busy&&!PX.tried){PX.tried=1;setTimeout(()=>refreshPx(true),400)}
+h+=`<div class="card"><h2>พอร์ตลงทุน</h2>${it.length?(PX.ok&&pu.length?`<div class="row" style="margin:6px 0 10px;align-items:center"><button class="btn${s.pxLast?'':' p'}" ${PX.busy?'disabled':''} data-a="${A(()=>refreshPx(false))}">${PX.busy?'กำลังหาราคาล่าสุด…':'อัปเดตราคาล่าสุด'}</button><span class="small mute">${s.pxLast?`อัปเดตเองวันละครั้ง · ล่าสุด ${dL(s.pxLast)}`:'ดึงราคาหุ้น กองทุน ทอง ล่าสุดจากเว็บ'}</span></div>`:`<p class="small mute" style="margin:4px 0 10px">${PX.ok?'ใส่จำนวนหุ้นหรือหน่วยในแต่ละรายการ แอปจะดึงราคาล่าสุดมาคำนวณให้เอง':'ใส่จำนวนหุ้นหรือหน่วย แล้วแตะรายการเพื่อแก้ราคาต่อหน่วยล่าสุด แอปคำนวณมูลค่าให้เอง'}</p>`)+`<div class="stats" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="stat"><div class="l">มูลค่าปัจจุบัน</div><div class="v">${baht(val)}</div></div><div class="stat"><div class="l">เงินต้น</div><div class="v">${baht(cost)}</div></div><div class="stat"><div class="l">กำไร/ขาดทุน</div><div class="v ${pl>=0?'down':'up'}">${pl>=0?'+':''}${baht(pl)}</div><div class="small ${pl>=0?'down':'up'}">${cost?pct(pl/cost):''}</div></div></div>
 ${val?`<div class="donut">${donut(parts,val,'มูลค่า')}<div class="leg">${parts.map(p=>`<div><i style="background:${p.c}"></i><span>${esc(p.n)}</span><span class="small mute">${Math.round(p.v/val*100)}%</span></div>`).join('')}</div></div>`:''}
-<div style="margin-top:12px">${it.map(x=>{const g=(+x.val||0)-(+x.cost||0);return`<button class="tx" data-a="${A(()=>editInv(x))}"><span class="dot" style="background:${PAL[tk.indexOf(x.type)*2%PAL.length]}"></span><span class="grow">${esc(x.n)}<br><span class="small mute">${INVT[x.type]||''} · อัปเดต ${x.upd?dL(x.upd):'–'}</span></span><span style="text-align:right"><span class="num">${baht(x.val)}</span><br><span class="small num ${g>=0?'down':'up'}">${g>=0?'+':''}${baht(g)}</span></span></button>`}).join('')}</div>`:'<p class="mute">ยังไม่มีรายการลงทุน</p>'}
+<div style="margin-top:12px">${it.map(x=>{const g=(+x.val||0)-(+x.cost||0);return`<button class="tx" data-a="${A(()=>editInv(x))}"><span class="dot" style="background:${PAL[tk.indexOf(x.type)*2%PAL.length]}"></span><span class="grow">${esc(x.n)}<br><span class="small mute">${+x.units>0&&+x.px>0?`${nf(x.units)} ${UNITS[x.type]||'หน่วย'} × ${baht(x.px)} · ราคา ณ ${x.pxAt?dL(x.pxAt):'–'}`:`${INVT[x.type]||''} · อัปเดต ${x.upd?dL(x.upd):'–'}`}</span></span><span style="text-align:right"><span class="num">${baht(x.val)}</span><br><span class="small num ${g>=0?'down':'up'}">${g>=0?'+':''}${baht(g)}</span></span></button>`}).join('')}</div>`:'<p class="mute">ยังไม่มีรายการลงทุน</p>'}
 <div class="row" style="margin-top:12px"><button class="btn p" data-a="${A(()=>editInv(null))}">เพิ่มการลงทุน</button><button class="btn" data-a="${A(()=>openAdd({t:'tr',cat:'inv'}))}">บันทึกโอนไปลงทุน</button></div><p class="small mute">แตะรายการเพื่ออัปเดตมูลค่าหรือเพิ่มเงินลงทุน</p></div>`}
 return h}
 function vGoals(){const s=st(),gs=s.goals;let h=`<div class="card"><h2>กระปุกเป้าหมาย</h2>`;
@@ -639,12 +643,34 @@ function ccSetup(){const s=st();openOv(`<h2>ตั้งค่าบัตรเ
 function editEf(){const s=st(),ef=efInfo();openOv(`<h2>ยอดเงินสำรองที่มีอยู่ตอนนี้</h2><p class="small mute">ใช้ตอนเริ่มใช้แอปหรือเมื่อยอดจริงไม่ตรง แอปจะนับยอดที่โอนเข้าต่อจากนี้ให้เอง</p><input type="number" inputmode="decimal" id="efv" value="${ef.bal}" autofocus>
 <div class="row" style="margin-top:12px"><button class="btn grow" data-a="${A(closeOv,'o')}">ยกเลิก</button><button class="btn p grow" data-a="${A(()=>{const v=+$('#efv').value||0;s.efStart=r2(s.efStart+(v-ef.bal));saveSet();closeOv();render()},'o')}">บันทึก</button></div>`,'แก้ยอดเงินสำรอง')}
 function editInv(x){const n=!x;x=x||{id:uid8(),n:'',type:'fund',cost:0,val:0};
-openOv(`<h2>${n?'เพิ่มการลงทุน':esc(x.n)}</h2><div style="display:grid;gap:10px;margin-top:10px"><label class="f">ชื่อ<input type="text" id="iv-n" value="${esc(x.n)}" placeholder="เช่น K-USA, PTT, ทองแท่ง" maxlength="60"${n?' autofocus':''}></label>
+openOv(`<h2>${n?'เพิ่มการลงทุน':esc(x.n)}</h2><div style="display:grid;gap:10px;margin-top:10px"><label class="f">ชื่อย่อหุ้น / รหัสกองทุน<input type="text" id="iv-n" value="${esc(x.n)}" placeholder="เช่น PTT, K-USA, ทองคำแท่ง" maxlength="60"${n?' autofocus':''}></label>
 <label class="f">ประเภท<select id="iv-t">${Object.entries(INVT).map(([k,v])=>`<option value="${k}"${x.type===k?' selected':''}>${v}</option>`).join('')}</select></label>
+<div class="grid2" id="iv-uw"${x.type==='fixed'?' hidden':''}><label class="f"><span id="iv-ul">จำนวน${UNITL[x.type]||'หน่วย'}</span><input type="number" inputmode="decimal" id="iv-u" value="${+x.units||''}" placeholder="ไม่บังคับ"></label><label class="f">ราคาต่อหน่วยล่าสุด<input type="number" inputmode="decimal" id="iv-p" value="${+x.px||''}" placeholder="${PX.ok?'แอปหาให้เองได้':'บาท'}"></label></div>
+${+x.px>0&&x.pxAt?`<p class="small mute" style="margin:-4px 0 0">ราคา ณ ${dL(x.pxAt)}${x.pxSrc&&/^https:\/\//.test(x.pxSrc)?` · <a href="${esc(x.pxSrc)}" target="_blank" rel="noopener noreferrer">แหล่งที่มา</a>`:''}</p>`:''}
 <div class="grid2"><label class="f">เงินต้นรวม (บาท)<input type="number" inputmode="decimal" id="iv-c" value="${+x.cost||''}"></label><label class="f">มูลค่าปัจจุบัน (บาท)<input type="number" inputmode="decimal" id="iv-v" value="${+x.val||''}"${n?'':' autofocus'}></label></div>
-${n?'':`<label class="f">ลงเงินเพิ่มรอบนี้ (ถ้ามี) จะบวกทั้งเงินต้นและมูลค่า<input type="number" inputmode="decimal" id="iv-a" placeholder="0"></label>`}</div>
+${n?'':`<label class="f">ซื้อเพิ่มรอบนี้ (บาท) จะบวกเข้าเงินต้น<input type="number" inputmode="decimal" id="iv-a" placeholder="0"></label><label class="f" id="iv-aw"${x.type==='fixed'?' hidden':''}>ได้${UNITS[x.type]||'หน่วย'}เพิ่ม (ถ้ามี)<input type="number" inputmode="decimal" id="iv-au" placeholder="0"></label>`}</div>
 <div class="row" style="margin-top:14px">${n?'':`<button class="btn d" data-a="${A(()=>{S.invest.items=S.invest.items.filter(y=>y.id!==x.id);persist('invest');closeOv();render()},'o')}">ลบ</button>`}<button class="btn grow" data-a="${A(closeOv,'o')}">ยกเลิก</button><button class="btn p grow" data-a="${A(()=>{const nm=$('#iv-n').value.trim();if(!nm){$('#iv-n').focus();return}const add=+($('#iv-a')||{}).value||0;
-const y={id:x.id,n:nm,type:$('#iv-t').value,cost:r2((+$('#iv-c').value||0)+add),val:r2((+$('#iv-v').value||0)+add),upd:today()};const i=S.invest.items.findIndex(z=>z.id===x.id);if(i>=0)S.invest.items[i]=y;else S.invest.items.push(y);persist('invest');closeOv();render()},'o')}">บันทึก</button></div>`,'การลงทุน')}
+const ty=$('#iv-t').value,fx=ty==='fixed',au=fx?0:(+($('#iv-au')||{}).value||0),un=fx?0:(+$('#iv-u').value||0)+au,pp=fx?0:+$('#iv-p').value||0;
+const y={id:x.id,n:nm,type:ty,cost:r2((+$('#iv-c').value||0)+add),val:un>0&&pp>0?r2(un*pp):r2((+$('#iv-v').value||0)+add),upd:today()};if(un>0)y.units=r2x(un);if(pp>0){y.px=pp;y.pxAt=pp===+x.px&&x.pxAt?x.pxAt:today();if(pp===+x.px&&x.pxSrc)y.pxSrc=x.pxSrc}const i=S.invest.items.findIndex(z=>z.id===x.id);if(i>=0)S.invest.items[i]=y;else S.invest.items.push(y);persist('invest');closeOv();render()},'o')}">บันทึก</button></div>`,'การลงทุน');
+const calc=()=>{const u=+$('#iv-u').value||0,p=+$('#iv-p').value||0;if(u>0&&p>0)$('#iv-v').value=r2(u*p)};$('#iv-u').oninput=calc;$('#iv-p').oninput=calc;
+$('#iv-t').onchange=()=>{const t=$('#iv-t').value;$('#iv-uw').hidden=t==='fixed';const aw=$('#iv-aw');if(aw){aw.hidden=t==='fixed';aw.firstChild.textContent=`ได้${UNITS[t]||'หน่วย'}เพิ่ม (ถ้ามี)`}$('#iv-ul').textContent='จำนวน'+(UNITL[t]||'หน่วย')}}
+const r2x=v=>Math.round(v*1e4)/1e4;
+async function refreshPx(auto){const its=S.invest.items.filter(x=>x.type!=='fixed'&&+x.units>0);if(PX.busy||!SMP||!PX.ok||!its.length)return;PX.busy=true;softRender();
+const list=its.map(x=>({id:x.id,name:x.n,type:x.type}));
+const prompt=`You are a price lookup tool for a Thai personal finance app. Use web search to find the most recent price per unit, in Thai baht, for each investment in the list below. Rules by type:
+- stock: latest traded or closing price per share on the Stock Exchange of Thailand (SET or mai). The name is the ticker symbol (it may also be a Thai ETF or DR).
+- fund or tax: latest published NAV per unit of the Thai mutual fund with that code (tax = SSF/RMF/ThaiESG funds).
+- gold: Gold Traders Association of Thailand buy-back price (ราคารับซื้อ) of 96.5% gold bar for 1 baht weight.
+If you cannot find a reliable recent price, set price to null. Never guess or estimate. asOf is the date that price is for.
+Answer with JSON only, no other text: {"prices":[{"id":"<id from the list>","price":<number or null>,"asOf":"YYYY-MM-DD","source":"<https URL of the page you used>"}]}
+Items: ${JSON.stringify(list)}`;
+let n=0;const miss=[];
+try{const r=await SMP.json(prompt,{webSearch:true,modelTier:'default'});const arr=r&&Array.isArray(r.prices)?r.prices:[];
+for(const x of its){const p=arr.find(a=>a&&a.id===x.id);const v=p?+p.price:NaN;if(v>0&&isFinite(v)&&v<1e7){x.px=v;x.pxAt=p&&/^\d{4}-\d{2}-\d{2}$/.test(p.asOf)&&p.asOf<=today()?p.asOf:today();x.pxSrc=p&&typeof p.source==='string'&&/^https:\/\//.test(p.source)?p.source.slice(0,300):'';x.val=r2(x.units*v);x.upd=today();n++}else miss.push(x.n)}
+if(n){st().pxLast=today();saveSet();persist('invest')}
+if(!auto||miss.length)toast(n?`อัปเดตราคา ${n} รายการแล้ว${miss.length?` · หาไม่เจอ: ${miss.join(', ')}`:''}`:'หาราคาไม่เจอ ลองเช็กชื่อย่อหรือรหัสกองทุนอีกครั้ง')}
+catch(e){const c=e&&e.code;if(['not_granted','sampling_disabled','not_declared','capability_disabled','capability_removed'].includes(c))PX.ok=false;if(!auto&&c!=='cancelled')toast(c==='rate_limited'?'ใช้งานถี่เกินไป ลองใหม่ภายหลัง':'อัปเดตราคาไม่สำเร็จ ลองใหม่อีกครั้ง')}
+PX.busy=false;softRender()}
 
 /* settings */
 function vSet(){const s=st(),sp=s.split,tot=sp.need+sp.inv+sp.ef+sp.me,auto=s.salary>0?Math.max(0,r2(s.salary*(sp.need+sp.me)/100-goalsMonthly(curYm()))):0;
@@ -696,7 +722,7 @@ let xP=null;function loadX(){if(window.XLSX)return Promise.resolve();if(xP)retur
 async function expXlsx(){try{await loadX()}catch(e){toast('โหลดตัวสร้าง Excel ไม่ได้ ลองส่งออก CSV');return}const X=window.XLSX,wb=X.utils.book_new();
 const ws=X.utils.aoa_to_sheet([HEAD,...rowsAll()]);ws['!cols']=[{wch:12},{wch:14},{wch:22},{wch:16},{wch:12},{wch:30}];X.utils.book_append_sheet(wb,ws,'รายการ');
 const ms=Object.keys(S.months).filter(k=>S.months[k].length).sort();X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['เดือน','รายรับ','รายจ่าย','โอนออม/ลงทุน','อัตราการออม %'],...ms.map(m=>{const t=monthTot(m);return[ymL(m),t.inc,t.exp,t.tr,t.inc?Math.round((t.inc-t.exp)/t.inc*100):'']})]),'สรุปรายเดือน');
-if(S.invest.items.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['ชื่อ','ประเภท','เงินต้น','มูลค่าปัจจุบัน','กำไร/ขาดทุน','อัปเดตล่าสุด'],...S.invest.items.map(x=>[x.n,INVT[x.type]||x.type,+x.cost||0,+x.val||0,r2((+x.val||0)-(+x.cost||0)),x.upd||''])]),'พอร์ตลงทุน');
+if(S.invest.items.length)X.utils.book_append_sheet(wb,X.utils.aoa_to_sheet([['ชื่อ','ประเภท','จำนวนหน่วย','ราคาต่อหน่วย','ราคา ณ วันที่','เงินต้น','มูลค่าปัจจุบัน','กำไร/ขาดทุน','อัปเดตล่าสุด'],...S.invest.items.map(x=>[x.n,INVT[x.type]||x.type,+x.units||'',+x.px||'',x.pxAt||'',+x.cost||0,+x.val||0,r2((+x.val||0)-(+x.cost||0)),x.upd||''])]),'พอร์ตลงทุน');
 const out=X.write(wb,{type:'array',bookType:'xlsx'});saveFile(`income-expense-${stamp()}.xlsx`,new Uint8Array(out),null)}
 function icsEsc(t){return String(t).replace(/\\/g,'\\\\').replace(/[,;]/g,m=>'\\'+m).replace(/\n/g,' ')}
 function nextDue(day){const t=nowBkk();const D=dimOf(curYm());let d=new Date(t.getFullYear(),t.getMonth(),Math.min(day,D));if(ymd(d)<today()){const n=addM(curYm(),1);d=new Date(+n.slice(0,4),+n.slice(5)-1,Math.min(day,dimOf(n)))}return ymd(d).replace(/-/g,'')}
@@ -751,7 +777,7 @@ render();
 (async()=>{try{try{if(!window.claude&&navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
 let c=window.claude;if(!c||!c.use){await new Promise(r=>setTimeout(r,1200));c=window.claude}
 if(!c||!c.use){mode='local';clearTimeout(lt);softRender();return}
-c.use('sample').then(async sm=>{SMP=sm;if(sm){const L=await sm.limits().catch(()=>null);slipOK=!!(L&&L.images)}softRender()}).catch(()=>{});
+c.use('sample').then(async sm=>{SMP=sm;if(sm){const L=await sm.limits().catch(()=>null);slipOK=!!(L&&L.images);PX.ok=!!(L&&L.webSearch)}softRender()}).catch(()=>{});
 const[d,u]=await Promise.all([c.use('db'),c.use('user')]);if(!d||!u){mode='local';clearTimeout(lt);softRender();return}
 const id=await u.id();if(!id){mode='local';clearTimeout(lt);softRender();return}
 let cw=null;try{cw=u.can?await u.can('data.write'):null}catch(e){}if(cw===false){noCloud=true;mode='local';clearTimeout(lt);softRender();return}
